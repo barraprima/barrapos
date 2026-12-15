@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<title>Pemilik: pencairan</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#2563EB}a:hover{color:#1D4ED8}
+.num{font-variant-numeric:tabular-nums}
+.tab{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;height:64px;border:0;background:none;font:500 11px/1 Roboto,system-ui,sans-serif;color:#475569;cursor:pointer;text-decoration:none}
+.row{display:flex;justify-content:space-between;gap:12px;font-size:13px}
+.st{display:flex;flex-direction:column;gap:6px;padding:12px 16px;border-top:1px solid #E5E7EB}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; display: flex; flex-direction: column; background: #F8FAFC; color: #0F172A; font-family: Roboto, system-ui, sans-serif;">
+  <header style="display: flex; flex-direction: column; gap: 2px; padding: 12px 16px; background: #FFFFFF; border-bottom: 1px solid #E2E8F0;">
+    <span style="font-size: 18px; font-weight: 600;">Pencairan</span>
+    <span style="font-size: 12px; color: #475569;">Ke BCA •••• 4821 a.n. CV Kopi Senja</span>
+  </header>
+
+  <main style="flex: 1; display: flex; flex-direction: column; gap: 12px; padding: 16px; overflow: hidden;">
+    <section style="display: flex; flex-direction: column; gap: 12px; padding: 16px; background: #FFFFFF; border: 1px solid #E2E8F0; border-radius: 14px;">
+      <div style="display: flex; flex-direction: column; gap: 4px;">
+        <span style="font-size: 12px; font-weight: 500; color: #475569;">Akan cair besok, 13 Des</span>
+        <span class="num" style="font-size: 30px; font-weight: 700; letter-spacing: -0.5px;">Rp 3.536.073</span>
+      </div>
+      <div style="display: flex; flex-direction: column; gap: 8px; padding-top: 12px; border-top: 1px solid #E5E7EB;">
+        <div class="row"><span style="color: #475569;">QRIS lunas hari ini</span><span class="num">Rp 3.561.000</span></div>
+        <div class="row"><span style="color: #475569;">Biaya MDR 0,7%</span><span class="num">−Rp 24.927</span></div>
+      </div>
+    </section>
+
+    <section style="background: #FFFFFF; border: 1px solid #E2E8F0; border-radius: 14px; overflow: hidden;">
+      <div style="padding: 12px 16px; font-size: 14px; font-weight: 600;">Riwayat</div>
+      <sc-for list="{{items}}" as="s" hint-placeholder-count="5">
+        <div class="st">
+          <div style="display: flex; justify-content: space-between; align-items: center;">
+            <span class="num" style="font-size: 14px; font-weight: 500;">{{s.date}}</span>
+            <span style="height: 22px; padding: 0 8px; border-radius: 11px; display: flex; align-items: center; font-size: 11px; font-weight: 600; background: {{s.bg}}; color: {{s.fg}};">{{s.status}}</span>
+          </div>
+          <div class="row num"><span style="color: #475569;">{{s.gross}} − biaya {{s.fee}}</span><span style="font-weight: 600;">{{s.net}}</span></div>
+        </div>
+      </sc-for>
+    </section>
+
+    <div style="display: flex; gap: 8px; align-items: flex-start; font-size: 12px; line-height: 1.45; color: #475569;">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex-shrink: 0; margin-top: 2px;"><circle cx="12" cy="12" r="9"></circle><path d="M12 8v4"></path><path d="M12 16h.01"></path></svg>
+      <span>Dana dicairkan langsung oleh [NAMA AGREGATOR] ke rekening Anda. BarraPOS tidak memegang dana.</span>
+    </div>
+  </main>
+
+  <nav aria-label="Navigasi pemilik" style="display: flex; background: #FFFFFF; border-top: 1px solid #E2E8F0;">
+    <a class="tab" href="Owner.dc.html"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="9"></rect><rect x="14" y="3" width="7" height="5"></rect><rect x="14" y="12" width="7" height="9"></rect><rect x="3" y="16" width="7" height="5"></rect></svg>Ringkasan</a>
+    <a class="tab" href="OwnerTx.dc.html"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"></path></svg>Transaksi</a>
+    <button class="tab" style="color: #2563EB;"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 21h18"></path><path d="M5 21V10M19 21V10M9 21V10M15 21V10"></path><path d="m12 3 9 5H3z"></path></svg>Pencairan</button>
+    <button class="tab"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"></circle><path d="M4 21a8 8 0 0 1 16 0"></path></svg>Akun</button>
+  </nav>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const done = { status: 'Sudah cair', bg: '#DCFCE7', fg: '#166534' };
+    const items = [
+      { date: 'Kamis, 11 Des', gross: 'Rp 3.180.000', fee: 'Rp 22.260', net: 'Rp 3.157.740', status: 'Diproses', bg: '#DBEAFE', fg: '#1E40AF' },
+      { ...done, date: 'Rabu, 10 Des', gross: 'Rp 2.945.000', fee: 'Rp 20.615', net: 'Rp 2.924.385' },
+      { ...done, date: 'Selasa, 9 Des', gross: 'Rp 3.012.000', fee: 'Rp 21.084', net: 'Rp 2.990.916' },
+      { ...done, date: 'Senin, 8 Des', gross: 'Rp 2.760.000', fee: 'Rp 19.320', net: 'Rp 2.740.680' },
+      { date: 'Minggu, 7 Des', gross: 'Rp 4.120.000', fee: 'Rp 28.840', net: 'Rp 4.091.160', status: 'Ditahan', bg: '#FEE2E2', fg: '#991B1B' },
+    ];
+    return { items };
+  }
+}
+</script>
+</body>
+</html>

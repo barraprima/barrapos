@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<title>Pro kasir: struk</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;600;700&amp;family=Roboto+Mono:wght@400;600&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#2563EB}a:hover{color:#1D4ED8}
+.num{font-variant-numeric:tabular-nums}
+.r{display:flex;justify-content:space-between;gap:8px}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; display: flex; flex-direction: column; background: #F8FAFC; color: #0F172A; font-family: Roboto, system-ui, sans-serif;">
+  <section style="display: flex; align-items: center; gap: 12px; padding: 16px; background: #15803D; color: #FFFFFF;">
+    <div style="width: 40px; height: 40px; border-radius: 20px; background: #FFFFFF; display: flex; align-items: center; justify-content: center; flex-shrink: 0;">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#15803D" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"></path></svg>
+    </div>
+    <div style="display: flex; flex-direction: column; gap: 2px;">
+      <span class="num" style="font-size: 18px; font-weight: 700;">Lunas · Rp 78.540</span>
+      <span style="font-size: 13px;">QRIS dinamis · DANA · pesanan dikirim ke dapur</span>
+    </div>
+  </section>
+
+  <main style="flex: 1; display: flex; flex-direction: column; gap: 12px; padding: 16px;">
+    <div style="padding: 20px 18px; background: #FFFFFF; border: 1px solid #E2E8F0; border-radius: 4px; font-family: 'Roboto Mono', ui-monospace, monospace; font-size: 12px; line-height: 1.6; color: #0F172A; display: flex; flex-direction: column; gap: 10px;">
+      <div style="display: flex; flex-direction: column; align-items: center; gap: 2px; text-align: center;">
+        <span style="font-size: 14px; font-weight: 600;">KOPI SENJA · TEBET</span>
+        <span>[ALAMAT OUTLET]</span>
+      </div>
+      <div style="border-top: 1px dashed #94A3B8;"></div>
+      <div>
+        <div class="r"><span>No. A-0142</span><span>12/12/26 10:48</span></div>
+        <div class="r"><span>Kasir: Rina</span><span>Meja 4 · Dine in</span></div>
+      </div>
+      <div style="border-top: 1px dashed #94A3B8;"></div>
+      <div>
+        <div class="r"><span>2x Kopi Susu Senja</span><span>44.000</span></div>
+        <div style="color: #475569;">   Es, less sugar</div>
+        <div class="r"><span>1x Croissant</span><span>24.000</span></div>
+      </div>
+      <div style="border-top: 1px dashed #94A3B8;"></div>
+      <div>
+        <div class="r"><span>Subtotal</span><span>68.000</span></div>
+        <div class="r"><span>Service 5%</span><span>3.400</span></div>
+        <div class="r"><span>PB1 10%</span><span>7.140</span></div>
+        <div class="r" style="font-size: 14px; font-weight: 600;"><span>TOTAL</span><span>78.540</span></div>
+        <div class="r"><span>QRIS (DANA)</span><span>78.540</span></div>
+      </div>
+      <div style="border-top: 1px dashed #94A3B8;"></div>
+      <span style="text-align: center;">Terima kasih</span>
+    </div>
+
+    <label style="display: flex; flex-direction: column; gap: 6px;">
+      <span style="font-size: 13px; font-weight: 500;">Kirim struk ke WhatsApp</span>
+      <div style="display: flex; gap: 8px;">
+        <input type="tel" placeholder="08xx xxxx xxxx" style="flex: 1; min-width: 0; height: 48px; box-sizing: border-box; padding: 0 12px; border: 1px solid #CBD5E1; border-radius: 10px; background: #FFFFFF; font: 400 15px Roboto, system-ui, sans-serif; color: #0F172A;">
+        <button style="height: 48px; padding: 0 16px; border-radius: 10px; border: 0; background: #0F172A; color: #FFFFFF; font: 600 14px Roboto, system-ui, sans-serif; cursor: pointer;">Kirim</button>
+      </div>
+    </label>
+
+    <div style="display: grid; grid-template-columns: 1fr 2fr; gap: 8px; margin-top: auto;">
+      <button style="height: 52px; border-radius: 10px; border: 1px solid #CBD5E1; background: #FFFFFF; color: #0F172A; font: 600 15px Roboto, system-ui, sans-serif; display: flex; align-items: center; justify-content: center; gap: 6px; cursor: pointer;">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9V2h12v7"></path><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"></path><rect x="6" y="14" width="12" height="8"></rect></svg>
+        Cetak
+      </button>
+      <a href="ProCart.dc.html" style="height: 52px; border-radius: 10px; background: #2563EB; color: #FFFFFF; font: 600 15px Roboto, system-ui, sans-serif; display: flex; align-items: center; justify-content: center; text-decoration: none;">Pesanan baru</a>
+    </div>
+    <span style="font-size: 12px; color: #475569; text-align: center;">Printer Bluetooth 58 mm · terhubung</span>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

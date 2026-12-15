@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<title>Kasir: tutup shift</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#2563EB}a:hover{color:#1D4ED8}
+.num{font-variant-numeric:tabular-nums}
+.row{display:flex;justify-content:space-between;gap:12px;padding:10px 0;font-size:14px}
+.k{color:#475569}
+.v{font-weight:500;font-variant-numeric:tabular-nums}
+.card{padding:6px 16px;background:#FFFFFF;border:1px solid #E2E8F0;border-radius:14px}
+.lbl{font-size:12px;font-weight:500;color:#475569;text-transform:uppercase;letter-spacing:.4px}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; display: flex; flex-direction: column; background: #F8FAFC; color: #0F172A; font-family: Roboto, system-ui, sans-serif;">
+  <header style="display: flex; align-items: center; gap: 8px; padding: 8px 8px 8px 4px; background: #FFFFFF; border-bottom: 1px solid #E2E8F0;">
+    <a href="Feed.dc.html" aria-label="Kembali" style="width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; color: #0F172A;"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"></path></svg></a>
+    <div style="display: flex; flex-direction: column; gap: 2px;">
+      <span style="font-size: 18px; font-weight: 600;">Tutup shift</span>
+      <span style="font-size: 12px; color: #475569;">Rina · 07:00 – 15:02</span>
+    </div>
+  </header>
+
+  <main style="flex: 1; display: flex; flex-direction: column; gap: 12px; padding: 16px;">
+    <span class="lbl">Uang tunai di laci</span>
+    <div class="card">
+      <div class="row"><span class="k">Modal awal</span><span class="v">Rp 200.000</span></div>
+      <div class="row"><span class="k">Penjualan tunai (12)</span><span class="v">Rp 322.000</span></div>
+      <div class="row" style="border-top: 1px solid #E5E7EB; padding-top: 12px;"><span style="font-weight: 600;">Seharusnya ada</span><span class="v" style="font-weight: 700;">Rp 522.000</span></div>
+    </div>
+
+    <label style="display: flex; flex-direction: column; gap: 6px;">
+      <span style="font-size: 13px; font-weight: 500;">Uang yang dihitung</span>
+      <input type="text" value="Rp 500.000" class="num" style="height: 52px; box-sizing: border-box; padding: 0 14px; border: 1.5px solid #2563EB; border-radius: 10px; background: #FFFFFF; font: 700 20px Roboto, system-ui, sans-serif; color: #0F172A;">
+    </label>
+
+    <div style="display: flex; flex-direction: column; gap: 10px; padding: 12px 14px; background: #FEF2F2; border: 1px solid #FECACA; border-radius: 12px;">
+      <div style="display: flex; justify-content: space-between; align-items: center;">
+        <span style="font-size: 14px; font-weight: 600; color: #991B1B;">Selisih</span>
+        <span class="num" style="font-size: 16px; font-weight: 700; color: #B91C1C;">−Rp 22.000</span>
+      </div>
+      <label style="display: flex; flex-direction: column; gap: 6px;">
+        <span style="font-size: 12px; color: #7F1D1D;">Alasan selisih (wajib)</span>
+        <select style="height: 44px; padding: 0 10px; border: 1px solid #FECACA; border-radius: 8px; background: #FFFFFF; font: 400 14px Roboto, system-ui, sans-serif; color: #0F172A;">
+          <option>Kembalian salah</option>
+          <option>Refund tunai ke pelanggan</option>
+          <option>Belum tercatat</option>
+          <option>Lainnya</option>
+        </select>
+      </label>
+    </div>
+
+    <span class="lbl" style="margin-top: 4px;">QRIS (langsung ke rekening)</span>
+    <div class="card">
+      <div class="row"><span class="k">Lunas (31 transaksi)</span><span class="v">Rp 962.000</span></div>
+      <div class="row"><span class="k">Kedaluwarsa / batal</span><span class="v">3</span></div>
+    </div>
+
+    <div style="display: flex; flex-direction: column; gap: 8px; margin-top: auto;">
+      <button style="height: 52px; border-radius: 10px; border: 0; background: #2563EB; color: #FFFFFF; font: 600 15px Roboto, system-ui, sans-serif; cursor: pointer;">Tutup shift &amp; kirim laporan</button>
+      <span style="font-size: 12px; color: #475569; text-align: center;">Laporan dikirim ke pemilik lewat WhatsApp.</span>
+    </div>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

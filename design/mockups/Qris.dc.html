@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<title>Kasir: QRIS dinamis</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#2563EB}a:hover{color:#1D4ED8}
+.num{font-variant-numeric:tabular-nums}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.35}}
+.dot{animation:pulse 1.4s ease-in-out infinite}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; display: flex; flex-direction: column; background: #F8FAFC; color: #0F172A; font-family: Roboto, system-ui, sans-serif;">
+  <header style="display: flex; align-items: center; gap: 8px; padding: 8px 8px 8px 4px; background: #FFFFFF; border-bottom: 1px solid #E2E8F0;">
+    <a href="Main.dc.html" aria-label="Kembali" style="width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; color: #0F172A;"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"></path></svg></a>
+    <span style="font-size: 18px; font-weight: 600;">Scan untuk bayar</span>
+  </header>
+
+  <main style="flex: 1; display: flex; flex-direction: column; align-items: center; gap: 16px; padding: 20px 16px 16px;">
+    <div style="display: flex; flex-direction: column; align-items: center; gap: 4px;">
+      <span style="font-size: 12px; color: #475569;">Total bayar</span>
+      <span class="num" style="font-size: 32px; font-weight: 700;">Rp 25.000</span>
+      <span style="font-size: 13px; color: #475569;">Meja 4, 2 kopi susu</span>
+    </div>
+
+    <div style="display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 20px; background: #FFFFFF; border: 1px solid #E2E8F0; border-radius: 16px;">
+      <div style="display: flex; justify-content: space-between; align-items: center; width: 260px;">
+        <span style="font-size: 15px; font-weight: 700; letter-spacing: 1px;">QRIS</span>
+        <span style="font-size: 11px; color: #475569;">NMID ID1025XXXXXXX</span>
+      </div>
+      <div role="img" aria-label="Kode QRIS" style="width: 260px; height: 260px; display: grid; grid-template-columns: repeat(25, minmax(0, 1fr)); grid-template-rows: repeat(25, minmax(0, 1fr));">
+        <sc-for list="{{cells}}" as="c" hint-placeholder-count="625">
+          <div style="background: {{c.bg}};"></div>
+        </sc-for>
+      </div>
+      <span style="font-size: 13px; font-weight: 500;">Kopi Senja · Tebet</span>
+    </div>
+
+    <div style="display: flex; align-items: center; gap: 8px; font-size: 14px; color: #475569;">
+      <span class="dot" style="width: 8px; height: 8px; border-radius: 4px; background: #2563EB;"></span>
+      Menunggu pembayaran · <span class="num" style="font-weight: 600; color: #0F172A;">04:32</span>
+    </div>
+
+    <div style="display: flex; gap: 10px; align-items: flex-start; width: 100%; box-sizing: border-box; padding: 12px; background: #FFF7ED; border: 1px solid #FED7AA; border-radius: 10px;">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#C2410C" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex-shrink: 0; margin-top: 1px;"><path d="M12 9v4"></path><path d="M12 17h.01"></path><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"></path></svg>
+      <span style="font-size: 13px; line-height: 1.45; color: #7C2D12;">Jangan terima screenshot bukti bayar. Pesanan lunas hanya setelah HP berbunyi.</span>
+    </div>
+
+    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px; width: 100%; margin-top: auto;">
+      <a href="Main.dc.html" style="height: 52px; border-radius: 10px; border: 1px solid #CBD5E1; background: #FFFFFF; color: #0F172A; font: 600 15px Roboto, system-ui, sans-serif; display: flex; align-items: center; justify-content: center; text-decoration: none;">Batalkan</a>
+      <a href="Paid.dc.html" style="height: 52px; border-radius: 10px; border: 1px solid #2563EB; background: #EFF6FF; color: #1D4ED8; font: 600 15px Roboto, system-ui, sans-serif; display: flex; align-items: center; justify-content: center; text-decoration: none;">Cek status</a>
+    </div>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const N = 25, cells = [];
+    const finder = (r, c, r0, c0) => {
+      const y = r - r0, x = c - c0;
+      if (y < 0 || x < 0 || y > 6 || x > 6) return null;
+      if (y === 0 || y === 6 || x === 0 || x === 6) return true;
+      if (y >= 2 && y <= 4 && x >= 2 && x <= 4) return true;
+      return false;
+    };
+    let seed = 7;
+    const rnd = () => { seed = (seed * 9301 + 49297) % 233280; return seed / 233280; };
+    for (let r = 0; r < N; r++) {
+      for (let c = 0; c < N; c++) {
+        let on = finder(r, c, 0, 0);
+        if (on === null) on = finder(r, c, 0, N - 7);
+        if (on === null) on = finder(r, c, N - 7, 0);
+        const nearFinder = (r < 8 && c < 8) || (r < 8 && c > N - 9) || (r > N - 9 && c < 8);
+        if (on === null) on = nearFinder ? false : rnd() > 0.52;
+        cells.push({ bg: on ? '#0F172A' : '#FFFFFF' });
+      }
+    }
+    return { cells };
+  }
+}
+</script>
+</body>
+</html>

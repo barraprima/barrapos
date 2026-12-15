@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<title>Pelanggan: status pesanan</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#1D4ED8}a:hover{color:#1E3A8A}
+.num{font-variant-numeric:tabular-nums}
+.st{display:flex;gap:14px}
+.rail{display:flex;flex-direction:column;align-items:center;width:28px;flex-shrink:0}
+.dot{width:28px;height:28px;border-radius:14px;display:flex;align-items:center;justify-content:center}
+.ln{flex:1;width:2px;min-height:24px}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; display: flex; flex-direction: column; background: #F8FAFC; color: #0F172A; font-family: Roboto, system-ui, sans-serif;">
+  <header style="display: flex; flex-direction: column; gap: 4px; padding: 24px 16px 20px; background: #FFFFFF; border-bottom: 1px solid #E2E8F0;">
+    <span style="font-size: 13px; color: #475569;">Kopi Senja · Tebet · Meja 6</span>
+    <span style="font-size: 24px; font-weight: 700;">Pesanan sedang dibuat</span>
+    <span class="num" style="font-size: 14px; color: #475569;">W-0143 atas nama Dimas</span>
+  </header>
+
+  <main style="flex: 1; display: flex; flex-direction: column; gap: 16px; padding: 20px 16px 16px;">
+    <section style="display: flex; flex-direction: column; padding: 16px; background: #FFFFFF; border: 1px solid #E2E8F0; border-radius: 14px;">
+      <div class="st">
+        <div class="rail"><div class="dot" style="background: #16A34A;"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"></path></svg></div><div class="ln" style="background: #16A34A;"></div></div>
+        <div style="display: flex; flex-direction: column; gap: 2px; padding: 4px 0 18px;"><span style="font-size: 15px; font-weight: 600;">Pembayaran diterima</span><span class="num" style="font-size: 13px; color: #475569;">10:42 · DANA · Rp 80.850</span></div>
+      </div>
+      <div class="st">
+        <div class="rail"><div class="dot" style="background: #16A34A;"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"></path></svg></div><div class="ln" style="background: #2563EB;"></div></div>
+        <div style="display: flex; flex-direction: column; gap: 2px; padding: 4px 0 18px;"><span style="font-size: 15px; font-weight: 600;">Diterima dapur</span><span class="num" style="font-size: 13px; color: #475569;">10:42</span></div>
+      </div>
+      <div class="st">
+        <div class="rail"><div class="dot" style="background: #2563EB; box-shadow: 0 0 0 5px #DBEAFE;"><span style="width: 8px; height: 8px; border-radius: 4px; background: #FFFFFF;"></span></div><div class="ln" style="background: #E2E8F0;"></div></div>
+        <div style="display: flex; flex-direction: column; gap: 2px; padding: 4px 0 18px;"><span style="font-size: 15px; font-weight: 700; color: #1D4ED8;">Sedang dibuat</span><span style="font-size: 13px; color: #475569;">Biasanya sekitar 10 menit</span></div>
+      </div>
+      <div class="st">
+        <div class="rail"><div class="dot" style="background: #FFFFFF; border: 2px solid #CBD5E1; box-sizing: border-box;"></div></div>
+        <div style="display: flex; flex-direction: column; gap: 2px; padding: 4px 0 0;"><span style="font-size: 15px; font-weight: 500; color: #475569;">Siap diantar ke meja</span></div>
+      </div>
+    </section>
+
+    <section class="num" style="display: flex; flex-direction: column; gap: 8px; padding: 14px 16px; background: #FFFFFF; border: 1px solid #E2E8F0; border-radius: 14px; font-size: 14px;">
+      <div style="display: flex; justify-content: space-between;"><span>2× Caffe Latte</span><span>Rp 52.000</span></div>
+      <div style="display: flex; justify-content: space-between;"><span>1× Roti Bakar</span><span>Rp 18.000</span></div>
+      <div style="display: flex; justify-content: space-between; padding-top: 8px; border-top: 1px solid #E5E7EB; font-weight: 700;"><span>Total dibayar</span><span>Rp 80.850</span></div>
+    </section>
+
+    <div style="display: flex; flex-direction: column; gap: 8px; margin-top: auto;">
+      <button style="height: 48px; border-radius: 12px; border: 1px solid #CBD5E1; background: #FFFFFF; color: #1D4ED8; font: 600 14px Roboto, system-ui, sans-serif; cursor: pointer;">Lihat struk digital</button>
+      <a href="CustMenu.dc.html" style="height: 48px; border-radius: 12px; background: #2563EB; color: #FFFFFF; font: 600 14px Roboto, system-ui, sans-serif; display: flex; align-items: center; justify-content: center; text-decoration: none;">Pesan lagi</a>
+    </div>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

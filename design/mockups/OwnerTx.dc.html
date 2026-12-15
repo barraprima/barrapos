@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<title>Pemilik: transaksi</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#2563EB}a:hover{color:#1D4ED8}
+.num{font-variant-numeric:tabular-nums}
+.tab{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;height:64px;border:0;background:none;font:500 11px/1 Roboto,system-ui,sans-serif;color:#475569;cursor:pointer;text-decoration:none}
+.chip{height:36px;padding:0 12px;border-radius:18px;border:1px solid #E2E8F0;background:#FFFFFF;font:500 13px Roboto,system-ui,sans-serif;color:#475569;cursor:pointer;display:flex;align-items:center;gap:4px;white-space:nowrap}
+.tx{display:flex;align-items:center;gap:12px;padding:11px 16px;border-top:1px solid #E5E7EB}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; display: flex; flex-direction: column; background: #F8FAFC; color: #0F172A; font-family: Roboto, system-ui, sans-serif;">
+  <header style="display: flex; align-items: center; justify-content: space-between; padding: 12px 16px; background: #FFFFFF; border-bottom: 1px solid #E2E8F0;">
+    <span style="font-size: 18px; font-weight: 600;">Transaksi</span>
+    <button style="height: 36px; padding: 0 12px; border-radius: 8px; border: 1px solid #CBD5E1; background: #FFFFFF; color: #0F172A; font: 600 13px Roboto, system-ui, sans-serif; display: flex; align-items: center; gap: 6px; cursor: pointer;">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"></path><path d="m7 10 5 5 5-5"></path><path d="M5 21h14"></path></svg>
+      Ekspor
+    </button>
+  </header>
+
+  <main style="flex: 1; display: flex; flex-direction: column; gap: 12px; padding: 16px; overflow: hidden;">
+    <label style="display: flex; align-items: center; gap: 8px; height: 44px; padding: 0 12px; border: 1px solid #E2E8F0; border-radius: 10px; background: #FFFFFF;">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#475569" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.5-3.5"></path></svg>
+      <span style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0);">Cari transaksi</span>
+      <input type="text" placeholder="Cari nominal, catatan, no. referensi" style="flex: 1; border: 0; outline: 0; font: 400 14px Roboto, system-ui, sans-serif; color: #0F172A; background: transparent;">
+    </label>
+
+    <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+      <button class="chip">Semua outlet <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg></button>
+      <button class="chip">Semua kasir <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg></button>
+      <button class="chip" style="background: #EFF6FF; border-color: #BFDBFE; color: #1D4ED8;">QRIS</button>
+      <button class="chip">Tunai</button>
+    </div>
+
+    <section style="background: #FFFFFF; border: 1px solid #E2E8F0; border-radius: 14px; overflow: hidden;">
+      <div class="num" style="display: flex; justify-content: space-between; padding: 10px 16px; background: #F1F5F9; font-size: 12px; font-weight: 500; color: #475569;">
+        <span>Hari ini, 12 Des</span><span>132 transaksi · Rp 4.812.000</span>
+      </div>
+      <sc-for list="{{txs}}" as="t" hint-placeholder-count="8">
+        <div class="tx">
+          <div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px;">
+            <span style="font-size: 14px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">{{t.title}}</span>
+            <span class="num" style="font-size: 12px; color: #475569;">{{t.sub}}</span>
+          </div>
+          <div style="display: flex; flex-direction: column; align-items: flex-end; gap: 2px;">
+            <span class="num" style="font-size: 14px; font-weight: 600;">{{t.amount}}</span>
+            <span style="font-size: 11px; font-weight: 500; color: {{t.flagColor}};">{{t.flag}}</span>
+          </div>
+        </div>
+      </sc-for>
+    </section>
+  </main>
+
+  <nav aria-label="Navigasi pemilik" style="display: flex; background: #FFFFFF; border-top: 1px solid #E2E8F0;">
+    <a class="tab" href="Owner.dc.html"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="9"></rect><rect x="14" y="3" width="7" height="5"></rect><rect x="14" y="12" width="7" height="9"></rect><rect x="3" y="16" width="7" height="5"></rect></svg>Ringkasan</a>
+    <button class="tab" style="color: #2563EB;"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"></path></svg>Transaksi</button>
+    <a class="tab" href="Settlement.dc.html"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 21h18"></path><path d="M5 21V10M19 21V10M9 21V10M15 21V10"></path><path d="m12 3 9 5H3z"></path></svg>Pencairan</a>
+    <button class="tab"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"></circle><path d="M4 21a8 8 0 0 1 16 0"></path></svg>Akun</button>
+  </nav>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const ok = { flag: 'Terdengar', flagColor: '#15803D' };
+    const txs = [
+      { ...ok, title: 'Meja 4, 2 kopi susu', sub: '10:42 · Tebet · Rina · GoPay', amount: 'Rp 25.000' },
+      { title: 'QRIS stiker', sub: '10:40 · Kemang · Dodi · ShopeePay', amount: 'Rp 31.000', flag: 'Tidak terdengar', flagColor: '#B91C1C' },
+      { title: 'QRIS stiker', sub: '10:38 · Kemang · Dodi · BRI', amount: 'Rp 22.000', flag: 'Tidak terdengar', flagColor: '#B91C1C' },
+      { ...ok, title: 'QRIS stiker', sub: '10:37 · Tebet · Rina · BCA', amount: 'Rp 18.000' },
+      { ...ok, title: 'Meja 2', sub: '10:26 · Tebet · Rina · DANA', amount: 'Rp 56.000' },
+      { ...ok, title: 'Ojol pickup', sub: '10:12 · Tebet · Rina · OVO', amount: 'Rp 33.000' },
+      { ...ok, title: 'Meja 7', sub: '10:09 · Cikini · Ayu · Mandiri', amount: 'Rp 64.000' },
+      { ...ok, title: 'Take away', sub: '10:02 · Cikini · Ayu · GoPay', amount: 'Rp 19.000' },
+    ];
+    return { txs };
+  }
+}
+</script>
+</body>
+</html>

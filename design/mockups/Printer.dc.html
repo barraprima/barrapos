@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<title>Pro kasir: printer</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#2563EB}a:hover{color:#1D4ED8}
+.num{font-variant-numeric:tabular-nums}
+.sec{font-size:12px;font-weight:500;color:#475569;text-transform:uppercase;letter-spacing:.4px}
+.card{background:#FFFFFF;border:1px solid #E2E8F0;border-radius:14px;overflow:hidden}
+.row{display:flex;align-items:center;gap:12px;padding:10px 8px 10px 16px;border-top:1px solid #E5E7EB}
+.tx{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.t{font-size:14px;font-weight:500}
+.s{font-size:12px;line-height:1.35;color:#475569}
+.sw{appearance:none;-webkit-appearance:none;width:44px;height:26px;margin:0;border-radius:13px;background:#CBD5E1;position:relative;cursor:pointer;flex-shrink:0;transition:background 150ms}
+.sw::after{content:"";position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:10px;background:#FFFFFF;transition:left 150ms}
+.sw:checked{background:#16A34A}
+.sw:checked::after{left:21px}
+.swl{display:flex;align-items:center;justify-content:center;width:60px;height:44px;cursor:pointer}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+.seg{display:flex;padding:3px;border-radius:10px;background:#F1F5F9}
+.seg label{flex:1;position:relative}
+.seg input{position:absolute;opacity:0;inset:0;margin:0;cursor:pointer}
+.seg span{display:flex;align-items:center;justify-content:center;height:36px;border-radius:8px;font-size:13px;font-weight:500;color:#475569}
+.seg input:checked + span{background:#FFFFFF;color:#0F172A;font-weight:600;box-shadow:0 1px 2px rgba(15,23,42,.12)}
+.seg input:focus-visible + span{outline:2px solid #2563EB;outline-offset:1px}
+.btn{height:44px;border-radius:10px;font:600 14px Roboto,system-ui,sans-serif;cursor:pointer;flex:1}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; display: flex; flex-direction: column; background: #F8FAFC; color: #0F172A; font-family: Roboto, system-ui, sans-serif;">
+  <header style="display: flex; align-items: center; gap: 4px; padding: 6px 16px 6px 4px; background: #FFFFFF; border-bottom: 1px solid #E2E8F0;">
+    <a href="Settings.dc.html" aria-label="Kembali ke pengaturan" style="width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; color: #0F172A;"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"></path></svg></a>
+    <div style="display: flex; flex-direction: column; gap: 2px;">
+      <span style="font-size: 18px; font-weight: 600;">Printer &amp; cetak otomatis</span>
+      <span style="font-size: 12px; color: #475569;">Berlaku untuk HP kasir 1</span>
+    </div>
+  </header>
+
+  <main style="flex: 1; display: flex; flex-direction: column; gap: 8px; padding: 14px 16px 16px; overflow: hidden;">
+    <section class="card" style="display: flex; flex-direction: column; gap: 12px; padding: 14px 16px;">
+      <div style="display: flex; align-items: center; gap: 12px;">
+        <span style="width: 44px; height: 44px; border-radius: 12px; background: #EFF6FF; color: #1D4ED8; display: flex; align-items: center; justify-content: center; flex-shrink: 0;"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9V2h12v7"></path><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"></path><path d="M6 14h12v8H6z"></path></svg></span>
+        <div class="tx">
+          <span style="font-size: 16px; font-weight: 600;">RPP02N</span>
+          <span class="s">Bluetooth · kertas 58 mm · 32 karakter</span>
+        </div>
+        <span style="height: 22px; padding: 0 8px; border-radius: 11px; background: #DCFCE7; color: #166534; font-size: 11px; font-weight: 600; display: flex; align-items: center; gap: 5px;"><span style="width: 7px; height: 7px; border-radius: 4px; background: #16A34A;"></span>Terhubung</span>
+      </div>
+      <div style="display: flex; gap: 8px;">
+        <button class="btn" style="border: 1px solid #CBD5E1; background: #FFFFFF; color: #0F172A;">Tes cetak</button>
+        <button class="btn" style="border: 1px solid #CBD5E1; background: #FFFFFF; color: #0F172A;">Ganti printer</button>
+      </div>
+    </section>
+
+    <span class="sec" style="margin-top: 8px;">Struk pelanggan</span>
+    <section class="card" style="display: flex; flex-direction: column; gap: 10px; padding: 14px 16px;">
+      <div class="seg" role="radiogroup" aria-label="Mode cetak struk">
+        <label><input type="radio" name="mode" checked><span>Otomatis</span></label>
+        <label><input type="radio" name="mode"><span>Tanya dulu</span></label>
+        <label><input type="radio" name="mode"><span>Manual</span></label>
+      </div>
+      <span class="s">Struk langsung tercetak begitu pembayaran lunas, tanpa tekan tombol.</span>
+      <div style="display: flex; align-items: center; justify-content: space-between; padding-top: 10px; border-top: 1px solid #E5E7EB;">
+        <span class="t">Jumlah salinan</span>
+        <div style="display: flex; align-items: center; gap: 12px;">
+          <button aria-label="Kurangi salinan" style="width: 36px; height: 36px; border-radius: 18px; border: 1px solid #CBD5E1; background: #FFFFFF; color: #94A3B8; font: 600 18px Roboto, system-ui, sans-serif; cursor: pointer;">−</button>
+          <span class="num" style="font-size: 16px; font-weight: 600; min-width: 12px; text-align: center;">1</span>
+          <button aria-label="Tambah salinan" style="width: 36px; height: 36px; border-radius: 18px; border: 1px solid #CBD5E1; background: #FFFFFF; color: #0F172A; font: 600 18px Roboto, system-ui, sans-serif; cursor: pointer;">+</button>
+        </div>
+      </div>
+    </section>
+
+    <span class="sec" style="margin-top: 8px;">Cetak otomatis lainnya</span>
+    <section class="card">
+      <sc-for list="{{auto}}" as="it" hint-placeholder-count="4">
+        <div class="row" style="border-top-color: {{it.line}};">
+          <div class="tx"><span class="t">{{it.title}}</span><span class="s">{{it.sub}}</span></div>
+          <label class="swl"><span class="sr">{{it.title}}</span><input type="checkbox" role="switch" class="sw" checked="{{it.on}}"></label>
+        </div>
+      </sc-for>
+    </section>
+
+    <div style="display: flex; align-items: flex-start; gap: 10px; margin-top: auto; padding: 12px 14px; background: #F1F5F9; border-radius: 12px;">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#475569" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex-shrink: 0; margin-top: 1px;"><circle cx="12" cy="12" r="9"></circle><path d="M12 11v5M12 8h.01"></path></svg>
+      <span class="s" style="font-size: 13px;">Kalau printer putus, struk tetap bisa dikirim lewat WhatsApp. Pembayaran tidak tertahan.</span>
+    </div>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const auto = [
+      { line: 'transparent', on: true, title: 'Pesanan menu meja yang lunas', sub: 'Cetak tiket begitu pelanggan bayar dari HP' },
+      { line: '#E5E7EB', on: false, title: 'Tiket dapur dari kasir', sub: 'Mati karena layar dapur aktif' },
+      { line: '#E5E7EB', on: true, title: 'Laporan tutup shift', sub: 'Ringkasan tunai, QRIS, dan selisih' },
+      { line: '#E5E7EB', on: false, title: 'Bukti QRIS statis', sub: 'Slip kecil tiap pembayaran dari stiker' },
+    ];
+    return { auto };
+  }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<title>Kasir: transaksi shift</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#2563EB}a:hover{color:#1D4ED8}
+.num{font-variant-numeric:tabular-nums}
+.tab{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;height:64px;border:0;background:none;font:500 11px/1 Roboto,system-ui,sans-serif;color:#475569;cursor:pointer;text-decoration:none}
+.chip{height:36px;padding:0 14px;border-radius:18px;border:1px solid #E2E8F0;background:#FFFFFF;font:500 13px Roboto,system-ui,sans-serif;color:#475569;cursor:pointer}
+.metric{display:flex;flex-direction:column;gap:4px;padding:12px;background:#FFFFFF;border:1px solid #E2E8F0;border-radius:12px}
+.tx{display:flex;align-items:center;gap:12px;padding:12px 16px;border-bottom:1px solid #E5E7EB}
+.tx:last-child{border-bottom:0}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; display: flex; flex-direction: column; background: #F8FAFC; color: #0F172A; font-family: Roboto, system-ui, sans-serif;">
+  <header style="display: flex; align-items: center; justify-content: space-between; padding: 12px 16px; background: #FFFFFF; border-bottom: 1px solid #E2E8F0;">
+    <div style="display: flex; flex-direction: column; gap: 2px;">
+      <span style="font-size: 18px; font-weight: 600;">Transaksi shift</span>
+      <span style="font-size: 12px; color: #475569;">Rina · dibuka 07:00</span>
+    </div>
+    <button style="height: 40px; padding: 0 14px; border-radius: 10px; border: 1px solid #CBD5E1; background: #FFFFFF; color: #0F172A; font: 600 13px Roboto, system-ui, sans-serif; display: flex; align-items: center; gap: 6px; cursor: pointer;">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg>
+      Catat tunai
+    </button>
+  </header>
+
+  <main style="flex: 1; display: flex; flex-direction: column; gap: 12px; padding: 16px; overflow: hidden;">
+    <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px;">
+      <div class="metric" style="grid-column: 1 / -1;"><span style="font-size: 11px; font-weight: 500; color: #475569;">Total shift · 43 transaksi</span><span class="num" style="font-size: 24px; font-weight: 700;">Rp 1.284.000</span></div>
+      <div class="metric"><span style="font-size: 11px; font-weight: 500; color: #475569;">QRIS · 31</span><span class="num" style="font-size: 17px; font-weight: 700;">Rp 962.000</span></div>
+      <div class="metric"><span style="font-size: 11px; font-weight: 500; color: #475569;">Tunai · 12</span><span class="num" style="font-size: 17px; font-weight: 700;">Rp 322.000</span></div>
+    </div>
+
+    <div style="display: flex; gap: 8px;">
+      <button class="chip" style="background: #0F172A; border-color: #0F172A; color: #FFFFFF;">Semua</button>
+      <button class="chip">QRIS</button>
+      <button class="chip">Tunai</button>
+      <button class="chip">Gagal</button>
+    </div>
+
+    <div style="background: #FFFFFF; border: 1px solid #E2E8F0; border-radius: 14px; overflow: hidden;">
+      <sc-for list="{{txs}}" as="t" hint-placeholder-count="7">
+        <div class="tx">
+          <div style="width: 36px; height: 36px; border-radius: 10px; background: {{t.iconBg}}; color: {{t.iconFg}}; display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 700; flex-shrink: 0;">{{t.badge}}</div>
+          <div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px;">
+            <span style="font-size: 14px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">{{t.title}}</span>
+            <span class="num" style="font-size: 12px; color: #475569;">{{t.sub}}</span>
+          </div>
+          <div style="display: flex; flex-direction: column; align-items: flex-end; gap: 2px;">
+            <span class="num" style="font-size: 14px; font-weight: 600; color: {{t.amtColor}}; text-decoration: {{t.strike}};">{{t.amount}}</span>
+            <span style="font-size: 11px; font-weight: 500; color: {{t.statusColor}};">{{t.status}}</span>
+          </div>
+        </div>
+      </sc-for>
+    </div>
+  </main>
+
+  <nav aria-label="Navigasi utama" style="display: flex; background: #FFFFFF; border-top: 1px solid #E2E8F0;">
+    <a class="tab" href="Main.dc.html"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="2" width="16" height="20" rx="2"></rect><path d="M8 6h8"></path><path d="M8 11h.01M12 11h.01M16 11h.01M8 15h.01M12 15h.01M16 15h.01M8 19h8"></path></svg>Kasir</a>
+    <button class="tab" style="color: #2563EB;"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"></path></svg>Transaksi</button>
+    <a class="tab" href="Shift.dc.html"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M12 7v5l3 2"></path></svg>Shift</a>
+    <a class="tab" href="SettingsBasic.dc.html"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>Pengaturan</a>
+  </nav>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const qr = { badge: 'QR', iconBg: '#EFF6FF', iconFg: '#1D4ED8' };
+    const cash = { badge: 'Rp', iconBg: '#F1F5F9', iconFg: '#334155' };
+    const ok = { status: 'Lunas', statusColor: '#15803D', amtColor: '#0F172A', strike: 'none' };
+    const txs = [
+      { ...qr, ...ok, title: 'Meja 4, 2 kopi susu', sub: '10:42 · GoPay · dinamis', amount: 'Rp 25.000' },
+      { ...qr, ...ok, title: 'QRIS stiker', sub: '10:37 · BCA · statis', amount: 'Rp 18.000' },
+      { ...cash, ...ok, title: 'Take away', sub: '10:31 · tunai', amount: 'Rp 42.000' },
+      { ...qr, title: 'Meja 2', sub: '10:24 · tidak dibayar', amount: 'Rp 56.000', status: 'Kedaluwarsa', statusColor: '#B91C1C', amtColor: '#64748B', strike: 'line-through' },
+      { ...qr, ...ok, title: 'Meja 2', sub: '10:26 · DANA · dinamis', amount: 'Rp 56.000' },
+      { ...qr, ...ok, title: 'Ojol pickup', sub: '10:12 · OVO · dinamis', amount: 'Rp 33.000' },
+      { ...cash, ...ok, title: 'Meja 1', sub: '10:05 · tunai', amount: 'Rp 27.000' },
+    ];
+    return { txs };
+  }
+}
+</script>
+</body>
+</html>

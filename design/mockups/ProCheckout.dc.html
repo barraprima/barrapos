@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<title>Pro kasir: checkout</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#2563EB}a:hover{color:#1D4ED8}
+.num{font-variant-numeric:tabular-nums}
+.card{background:#FFFFFF;border:1px solid #E2E8F0;border-radius:14px}
+.line{display:flex;align-items:center;gap:12px;padding:12px 16px;border-top:1px solid #E5E7EB}
+.step{width:32px;height:32px;border-radius:8px;border:1px solid #CBD5E1;background:#FFFFFF;color:#0F172A;font:600 16px Roboto,system-ui,sans-serif;display:flex;align-items:center;justify-content:center;cursor:pointer}
+.sum{display:flex;justify-content:space-between;font-size:14px}
+.seg{height:40px;border:0;border-radius:8px;font:500 14px Roboto,system-ui,sans-serif;cursor:pointer}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; display: flex; flex-direction: column; background: #F8FAFC; color: #0F172A; font-family: Roboto, system-ui, sans-serif;">
+  <header style="display: flex; align-items: center; gap: 8px; padding: 8px 8px 8px 4px; background: #FFFFFF; border-bottom: 1px solid #E2E8F0;">
+    <a href="ProCart.dc.html" aria-label="Kembali" style="width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; color: #0F172A;"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"></path></svg></a>
+    <span style="flex: 1; font-size: 18px; font-weight: 600;">Pesanan baru</span>
+    <button style="height: 36px; padding: 0 12px; margin-right: 8px; border-radius: 8px; border: 1px solid #E2E8F0; background: #F1F5F9; color: #0F172A; font: 500 13px Roboto, system-ui, sans-serif; cursor: pointer;">Meja 4</button>
+  </header>
+
+  <main style="flex: 1; display: flex; flex-direction: column; gap: 12px; padding: 16px;">
+    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; background: #E2E8F0; border-radius: 10px;">
+      <button class="seg" style="background: #FFFFFF; color: #0F172A; font-weight: 600;">Makan di sini</button>
+      <button class="seg" style="background: transparent; color: #334155;">Bawa pulang</button>
+    </div>
+
+    <section class="card" style="overflow: hidden;">
+      <div class="line" style="border-top: 0;">
+        <div style="flex: 1; display: flex; flex-direction: column; gap: 2px;">
+          <span style="font-size: 14px; font-weight: 500;">Kopi Susu Senja</span>
+          <span style="font-size: 12px; color: #475569;">Es · less sugar</span>
+          <span class="num" style="font-size: 13px; color: #475569;">Rp 22.000</span>
+        </div>
+        <div style="display: flex; align-items: center; gap: 10px;">
+          <button class="step" aria-label="Kurangi">−</button>
+          <span class="num" style="min-width: 16px; text-align: center; font-size: 15px; font-weight: 600;">2</span>
+          <button class="step" aria-label="Tambah">+</button>
+        </div>
+      </div>
+      <div class="line">
+        <div style="flex: 1; display: flex; flex-direction: column; gap: 2px;">
+          <span style="font-size: 14px; font-weight: 500;">Croissant</span>
+          <span style="font-size: 12px; color: #475569;">Dipanaskan</span>
+          <span class="num" style="font-size: 13px; color: #475569;">Rp 24.000</span>
+        </div>
+        <div style="display: flex; align-items: center; gap: 10px;">
+          <button class="step" aria-label="Kurangi">−</button>
+          <span class="num" style="min-width: 16px; text-align: center; font-size: 15px; font-weight: 600;">1</span>
+          <button class="step" aria-label="Tambah">+</button>
+        </div>
+      </div>
+      <button style="width: 100%; height: 44px; border: 0; border-top: 1px solid #E5E7EB; background: #FFFFFF; color: #1D4ED8; font: 500 14px Roboto, system-ui, sans-serif; display: flex; align-items: center; justify-content: center; gap: 6px; cursor: pointer;">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.6 13.4 13.4 20.6a2 2 0 0 1-2.8 0L2 12V2h10l8.6 8.6a2 2 0 0 1 0 2.8z"></path><path d="M7 7h.01"></path></svg>
+        Tambah diskon
+      </button>
+    </section>
+
+    <section class="card" style="display: flex; flex-direction: column; gap: 10px; padding: 14px 16px;">
+      <div class="sum num"><span style="color: #475569;">Subtotal</span><span>Rp 68.000</span></div>
+      <div class="sum num"><span style="color: #475569;">Service 5%</span><span>Rp 3.400</span></div>
+      <div class="sum num"><span style="color: #475569;">PB1 10%</span><span>Rp 7.140</span></div>
+      <div class="sum num" style="padding-top: 10px; border-top: 1px solid #E5E7EB; font-size: 16px; font-weight: 700;"><span>Total</span><span>Rp 78.540</span></div>
+    </section>
+
+    <div style="display: flex; flex-direction: column; gap: 8px;">
+      <span style="font-size: 12px; font-weight: 500; color: #475569; text-transform: uppercase; letter-spacing: .4px;">Metode bayar</span>
+      <div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px;">
+        <button style="height: 48px; border-radius: 10px; border: 1.5px solid #2563EB; background: #EFF6FF; color: #1D4ED8; font: 600 14px Roboto, system-ui, sans-serif; cursor: pointer;">QRIS</button>
+        <button style="height: 48px; border-radius: 10px; border: 1px solid #CBD5E1; background: #FFFFFF; color: #0F172A; font: 500 14px Roboto, system-ui, sans-serif; cursor: pointer;">Tunai</button>
+        <button style="height: 48px; border-radius: 10px; border: 1px solid #CBD5E1; background: #FFFFFF; color: #0F172A; font: 500 14px Roboto, system-ui, sans-serif; cursor: pointer;">Split</button>
+      </div>
+    </div>
+
+    <a href="ProReceipt.dc.html" class="num" style="height: 52px; margin-top: auto; border-radius: 10px; background: #2563EB; color: #FFFFFF; font: 600 15px Roboto, system-ui, sans-serif; display: flex; align-items: center; justify-content: center; text-decoration: none;">Tampilkan QRIS · Rp 78.540</a>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<title>Pelanggan: menu meja</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#2563EB}a:hover{color:#1D4ED8}
+.num{font-variant-numeric:tabular-nums}
+.cat{height:44px;padding:0 4px;border:0;border-bottom:2px solid transparent;background:none;font:500 14px Roboto,system-ui,sans-serif;color:#475569;cursor:pointer;white-space:nowrap}
+.row{display:flex;align-items:center;gap:12px;padding:14px 0;border-bottom:1px solid #E5E7EB}
+.add{height:36px;padding:0 14px;border-radius:18px;border:1px solid #2563EB;background:#FFFFFF;color:#1D4ED8;font:600 13px Roboto,system-ui,sans-serif;cursor:pointer}
+.step{width:32px;height:32px;border-radius:16px;border:0;background:#2563EB;color:#FFFFFF;font:600 16px Roboto,system-ui,sans-serif;cursor:pointer;display:flex;align-items:center;justify-content:center}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; display: flex; flex-direction: column; background: #FFFFFF; color: #0F172A; font-family: Roboto, system-ui, sans-serif;">
+  <header style="display: flex; flex-direction: column; gap: 8px; padding: 16px 16px 0;">
+    <div style="display: flex; justify-content: space-between; align-items: flex-start;">
+      <div style="display: flex; flex-direction: column; gap: 2px;">
+        <span style="font-size: 20px; font-weight: 700;">Kopi Senja</span>
+        <span style="font-size: 13px; color: #475569;">Tebet · buka sampai 22:00</span>
+      </div>
+      <span style="height: 32px; padding: 0 12px; border-radius: 16px; background: #EFF6FF; color: #1D4ED8; font-size: 13px; font-weight: 600; display: flex; align-items: center;">Meja 6</span>
+    </div>
+    <nav aria-label="Kategori" style="display: flex; gap: 20px; border-bottom: 1px solid #E2E8F0; overflow: hidden;">
+      <button class="cat" style="color: #0F172A; border-bottom-color: #2563EB; font-weight: 600;">Kopi</button>
+      <button class="cat">Non-kopi</button>
+      <button class="cat">Makanan</button>
+      <button class="cat">Snack</button>
+    </nav>
+  </header>
+
+  <main style="flex: 1; display: flex; flex-direction: column; padding: 4px 16px 0; overflow: hidden;">
+    <sc-for list="{{items}}" as="it" hint-placeholder-count="6">
+      <div class="row">
+        <div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px;">
+          <span style="font-size: 15px; font-weight: 600; color: {{it.fg}};">{{it.name}}</span>
+          <span style="font-size: 13px; line-height: 1.4; color: #475569;">{{it.desc}}</span>
+          <span class="num" style="font-size: 14px; font-weight: 500; color: {{it.fg}};">{{it.price}}</span>
+        </div>
+        <sc-if value="{{it.canAdd}}" hint-placeholder-val="{{ true }}">
+          <button class="add">Tambah</button>
+        </sc-if>
+        <sc-if value="{{it.inCart}}" hint-placeholder-val="{{ false }}">
+          <div style="display: flex; align-items: center; gap: 10px;">
+            <button class="step" aria-label="Kurangi">−</button>
+            <span class="num" style="font-size: 15px; font-weight: 600;">{{it.qty}}</span>
+            <button class="step" aria-label="Tambah">+</button>
+          </div>
+        </sc-if>
+        <sc-if value="{{it.soldOut}}" hint-placeholder-val="{{ false }}">
+          <span style="font-size: 13px; font-weight: 600; color: #475569;">Habis</span>
+        </sc-if>
+      </div>
+    </sc-for>
+  </main>
+
+  <div style="padding: 12px 16px 16px; border-top: 1px solid #E2E8F0;">
+    <a href="CustPay.dc.html" style="display: flex; align-items: center; justify-content: space-between; height: 56px; padding: 0 16px; border-radius: 12px; background: #2563EB; color: #FFFFFF; text-decoration: none;">
+      <span style="font-size: 15px; font-weight: 600;">Lihat pesanan · 3 item</span>
+      <span class="num" style="font-size: 16px; font-weight: 700;">Rp 70.000</span>
+    </a>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const add = { canAdd: true, inCart: false, soldOut: false, fg: '#0F172A' };
+    const items = [
+      { ...add, name: 'Kopi Susu Senja', desc: 'Espresso, susu segar, gula aren', price: 'Rp 22.000' },
+      { ...add, name: 'Americano', desc: 'Espresso dan air, panas atau es', price: 'Rp 20.000' },
+      { ...add, name: 'Cappuccino', desc: 'Espresso dengan busa susu tebal', price: 'Rp 26.000' },
+      { ...add, canAdd: false, inCart: true, qty: 2, name: 'Caffe Latte', desc: 'Espresso dan susu, lembut', price: 'Rp 26.000' },
+      { ...add, canAdd: false, soldOut: true, fg: '#64748B', name: 'Matcha Latte', desc: 'Matcha Jepang dan susu', price: 'Rp 28.000' },
+      { ...add, name: 'Kopi Hitam Tubruk', desc: 'Kopi robusta lokal, ampas', price: 'Rp 15.000' },
+    ];
+    return { items };
+  }
+}
+</script>
+</body>
+</html>
