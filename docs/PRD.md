@@ -146,6 +146,33 @@ P2 and P3 are build phases. They are sold together as the Pro package (section 1
 - **FR-22** Monthly per-outlet billing. Invoice paid by QRIS or VA (through the same aggregator, on Barraprima's own merchant account).
 - **FR-23** Grace period of 7 days after the due date. After that, the device app shows a reminder but **payments keep being announced**. Locking the announcement can cause disputes at the till, so only the portal features are limited.
 
+### 8.5 Multiple branches
+
+A business can run many branches. In this document, a branch is an **outlet**. Multi-branch support is part of P1, because owners with 2–10 outlets are the core segment.
+
+Structure and settlement:
+- **FR-24** A business has one or more outlets. Outlets can be put into **groups** (for example an area: "Jakarta Selatan", or a type: "Mall"). There is one level of groups only.
+- **FR-25** Each outlet chooses a **settlement mode**:
+  - **Central:** the outlet settles to the business's bank account, under the business's sub-merchant. Adding the outlet needs no new KYC, only the outlet data that the aggregator asks for.
+  - **Own account:** the outlet has its own sub-merchant, own KYC and own bank account. Use this for franchise or partner outlets, or outlets owned by a different legal entity.
+- **FR-26** Every outlet has its **own static QRIS**, in both modes. This is how a static payment is attributed to a branch without any cashier action.
+
+People and access:
+- **FR-27** Portal roles: **Owner** (everything), **Admin** (everything except billing and ownership), **Area manager** (the outlets in their groups), **Outlet manager** (their outlets only). Every list, report and export is filtered to the outlets the user may see.
+- **FR-28** Staff belong to the business and are assigned to one or more outlets. A cashier can work at any assigned outlet with the same PIN. A shift always belongs to one outlet.
+- **FR-29** A device is bound to one outlet. Moving a phone to another outlet means pairing it again.
+
+Menu, tax and receipts (Pro):
+- **FR-30** One master menu per business. The price is resolved in this order: outlet price, then group price, then base price. An outlet can hide an item, mark it sold out, or have items of its own.
+- **FR-31** Tax and service settings are per outlet: PB1 rate (or none, when the outlet is not registered), service charge, and rounding. PB1 is a regional tax, so the rate can differ by city.
+- **FR-32** Receipt header per outlet: outlet name, address, phone, and NPWPD when it is set.
+
+Reporting and billing:
+- **FR-33** The portal has an outlet filter on every page: all outlets, one group, or one outlet. Reports show each outlet, each group, and the total, and compare outlets side by side.
+- **FR-34** "Today" is the business day of each outlet in its own time zone (WIB, WITA or WIT). Consolidated totals add up each outlet's own business day.
+- **FR-35** The package is chosen per outlet, so a business can run Pro at some outlets and Basic at others. By default the business receives **one invoice** that lists every outlet. An own-account outlet can be billed separately to its own contact.
+- **FR-36** For own-account outlets, the business owner sees sales and settlement status. The outlet's own manager sees only that outlet. BarraPOS reports sales for royalty purposes but does not calculate or collect royalties.
+
 ## 9. Money flow
 
 ```
@@ -350,3 +377,5 @@ These are the problems that will hit once real merchants are live. Most are not 
 7. Brand name: keep "BarraPOS" or choose a consumer-facing name?
 8. Does the aggregator support a static QRIS per outlet **with a payment webhook**? Static mode in Basic depends on it.
 9. Pro price point: Rp 149.000 against what pilot merchants pay for their current POS.
+10. Under one sub-merchant, can the aggregator issue a static QRIS **per outlet** that settles to the same bank account (FR-25, central mode)? If it cannot, every outlet needs its own sub-account.
+11. Do owners with several outlets want a volume discount (for example from the 5th outlet)?

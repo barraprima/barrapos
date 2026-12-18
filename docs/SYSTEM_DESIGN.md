@@ -2,8 +2,8 @@
 
 | | |
 |---|---|
-| Status | Draft v0.1, for review |
-| Date | 2026-12-13 |
+| Status | Draft v0.2, for review (adds multiple branches, section 8) |
+| Date | 2026-12-19 |
 | Related | [PRD.md](PRD.md), mockups (design canvas) |
 | Scope | Basic (soundbox) and Pro (kasir, menu, ordering, kitchen) |
 
@@ -132,8 +132,8 @@ One Go service, organised as modules with clear boundaries. Each module owns its
 
 | Module | Responsibility | Package |
 |---|---|---|
-| `identity` | Owner sign-up (phone OTP), sessions, roles, internal staff accounts | All |
-| `tenant` | Business, outlets, opening hours, time zone, tables | All |
+| `identity` | Sign-up (phone OTP), sessions, portal users, roles and outlet scope, internal staff accounts | All |
+| `tenant` | Business, outlet groups, outlets (branches), opening hours, time zone, tables, settlement mode | All |
 | `device` | Pairing, device credentials, mode (cashier/kitchen), settings, health reports | All |
 | `staff` | Cashier accounts, PIN, shift open and close | All |
 | `onboarding` | KYC/KYB forms, document upload, submission to the provider, status | All |
@@ -360,16 +360,16 @@ All IDs are ULIDs with a type prefix. Money is `bigint` rupiah. Times are `times
 
 | Area | Tables |
 |---|---|
-| Tenant | `business`, `outlet`, `outlet_table`, `owner_user`, `business_member` |
+| Tenant | `business`, `outlet_group`, `outlet` (group, time zone, settlement mode, `provider_merchant_id`), `outlet_table`, `user`, `membership` (role + outlet scope) |
 | Device | `device`, `device_pairing`, `device_credential`, `device_health` (latest), `device_setting` |
-| Staff | `staff`, `staff_session`, `shift`, `cash_count` |
-| Onboarding | `kyc_application`, `kyc_document`, `provider_merchant` |
+| Staff | `staff` (per business), `staff_outlet` (assignments), `staff_session`, `shift` (per outlet), `cash_count` |
+| Onboarding | `kyc_application`, `kyc_document`, `provider_merchant` (one for the business, plus one per own-account outlet) |
 | Payments | `static_qr`, `payment_intent`, `payment` (unique `provider, provider_tx_id`), `webhook_event` |
-| Ledger | `ledger_entry` (method, amount, fee if known, outlet, shift, staff?, order?, payment?) |
+| Ledger | `ledger_entry` (method, amount, fee if known, outlet, shift, staff?, order?, payment?), `outlet_daily_summary` (pre-aggregated per outlet and business day) |
 | Push | `delivery` (payment or order event, device, status, attempts, acked_at) |
-| Catalog | `category`, `item`, `variant`, `addon_group`, `addon`, `outlet_item` (price override, available) , `menu_version` |
+| Catalog | `category`, `item` (business-wide or outlet-only), `variant`, `addon_group`, `addon`, `group_price`, `outlet_item` (price override, hidden, available), `menu_version` (per outlet) |
 | Orders | `order`, `order_line`, `order_line_addon`, `order_payment`, `kitchen_ticket`, `receipt` |
-| Billing | `plan`, `subscription` (per outlet), `invoice`, `entitlement` (derived) |
+| Billing | `plan`, `subscription` (per outlet), `billing_account` (business, or an own-account outlet), `invoice` (per billing account, one line per outlet), `entitlement` (derived, per outlet) |
 | Audit | `audit_log` (actor, action, target, before/after), `pin_attempt`, `payment_lookup` |
 
 Notes:
@@ -399,7 +399,103 @@ any unpaid state ─▶ cancelled        paid ─▶ voided (with reason, owner 
 
 ---
 
-## 8. Security
+## 8. Multiple branches
+
+A branch is an **outlet**. Multi-branch support is in P1 (PRD section 8.5). The rules below apply to every module.
+
+### 8.1 Structure
+
+```
+business (owner, billing, master menu, staff pool)
+  ├─ outlet_group "Jakarta Selatan"      (optional, one level only)
+  │    ├─ outlet "Tebet"      settlement: central
+  │    └─ outlet "Kemang"     settlement: central
+  └─ outlet "Bandung (mitra)"            settlement: own account
+```
+
+- `outlet_id` is on every operational row: device, shift, payment intent, payment, ledger entry, order, kitchen ticket, receipt, delivery.
+- `business_id` stays on every row as the tenant key. `outlet_id` is the access key inside the tenant.
+- Groups are labels for access and reporting. They hold no money and no settings except an optional group price list.
+- No deep tree. If a customer needs regions inside regions, revisit later.
+
+### 8.2 Settlement mode and payment routing
+
+| | Central | Own account |
+|---|---|---|
+| Sub-merchant | The business's `provider_merchant` | The outlet's own `provider_merchant` |
+| KYC to add the outlet | Outlet data only (address, photos), if the aggregator asks | Full KYC/KYB for that entity |
+| Bank account | Business account | Outlet's own account |
+| Static QRIS | One per outlet, under the business merchant | One per outlet, under its own merchant |
+| Reconciliation and settlement view | Per business merchant, split by outlet | Per outlet merchant |
+
+- `outlet.provider_merchant_id` decides routing. `payments` reads it when creating a dynamic QR or e-wallet charge, so the money always goes to the right account.
+- Static QR resolution stays `static_qr(provider, provider_qr_ref) → outlet_id`. It works for both modes.
+- If the aggregator cannot issue a static QR per outlet under one merchant (PRD open question 10), central mode falls back to one sub-account per outlet that settles to the same bank account. The data model does not change; only onboarding does.
+- `reconcile_daily` and `sync_settlements` loop over `provider_merchant`, not over the business.
+
+### 8.3 Access control
+
+Portal roles and scope are stored in `membership(user_id, business_id, role, scope_type, scope_ids)`:
+
+| Role | Scope | Can do |
+|---|---|---|
+| Owner | All outlets | Everything, including billing, settlement accounts and ownership transfer |
+| Admin | All outlets | Everything except billing and ownership |
+| Area manager | Listed groups | Outlets in those groups: reports, staff, devices, menu availability and outlet prices |
+| Outlet manager | Listed outlets | Those outlets only: same as area manager |
+
+- At login, `api` resolves the scope to a set of `outlet_id`s and puts it in the request context. Every repository query that reads outlet data adds `outlet_id = ANY($allowed)`.
+- A user can hold memberships in several businesses (for example a consultant or a franchisee who is also a manager elsewhere). The portal has a business switcher.
+- Tests: for each endpoint, a test that a scoped user cannot read or change another outlet's data.
+- Own-account outlets: the business owner keeps full read access (sales, settlement status) because the outlet runs under their brand. The outlet's own manager is scoped to that outlet.
+
+### 8.4 Staff, devices and shifts
+
+- `staff` belongs to the business; `staff_outlet` lists where they may work. The PIN is unique per business, so the same PIN works at each assigned outlet.
+- The PIN check on a device also checks that the staff member is assigned to the device's outlet.
+- A device belongs to exactly one outlet (unchanged). The MQTT topics stay per device.
+- A shift belongs to one outlet and one device. Cash counts are per outlet.
+
+### 8.5 Menu, price and tax resolution
+
+Price for an item at an outlet:
+
+```
+outlet_item.price  (if set)
+  else group_price.price for the outlet's group  (if set)
+  else item.base_price
+```
+
+- `outlet_item.hidden` removes the item at that outlet. `outlet_item.available = false` shows it as sold out.
+- Outlet-only items have `item.outlet_id` set; they never appear at other outlets.
+- Each outlet has its own published `menu_version`. Changing the master menu bumps the version of every outlet that uses the item; the `config` topic tells the devices, and the edge cache for that outlet's web menu is purged.
+- Tax settings per outlet: `pb1_rate` (0 when not registered), `service_rate`, rounding rule, `npwpd` for the receipt. `orders` reads them from the outlet, never from the business.
+
+### 8.6 Reporting across outlets
+
+- Every portal endpoint takes an outlet filter: `all`, `group:{id}` or `outlet:{id}`, intersected with the user's scope.
+- Business day per outlet: each outlet's day runs from midnight in its own time zone (or a custom cut-off, for outlets that close after midnight). Consolidated "today" sums each outlet's own business day.
+- Pre-aggregated table `outlet_daily_summary` (outlet, business day, method, gross, count, fees) is updated by `worker` after each payment and corrected by `reconcile_daily`. Dashboards for 10+ outlets read from it, not from raw ledger rows.
+- Outlet comparison: totals, QRIS vs cash share, average ticket, cash variance, silent-device minutes.
+
+### 8.7 Billing across outlets
+
+- Subscription stays per outlet, so packages can be mixed: Pro at some outlets, Basic at others.
+- `billing_account` is who pays. Default: one for the business, and every outlet points to it, so the owner gets one invoice with one line per outlet.
+- An own-account outlet can have its own `billing_account` (franchisee pays their own subscription).
+- Trial is per outlet: each new outlet gets its 30-day Pro trial.
+
+### 8.8 Adding an outlet (flow)
+
+1. Owner or admin creates the outlet in the portal: name, address, group, time zone, settlement mode.
+2. Central mode: `onboarding` asks the aggregator for a new static QR (and outlet registration if needed) under the business merchant. Own-account mode: a new KYC application starts for that outlet.
+3. When the static QR is ready, `static_qr` gets a row and the standee PDF can be printed.
+4. Owner pairs a device to the outlet, assigns staff, and sets outlet prices or tax if they differ.
+5. Subscription for the outlet starts with the Pro trial.
+
+---
+
+## 9. Security
 
 | Area | Control |
 |---|---|
@@ -408,14 +504,14 @@ any unpaid state ─▶ cancelled        paid ─▶ voided (with reason, owner 
 | Staff auth | PIN (argon2id), lockout per device, audit of every login |
 | Webhooks | Signature or token check per provider; secrets in the secret manager; optional source IP allowlist |
 | Public endpoints | Signed table and receipt tokens, rate limits, no listing endpoints, server-side price calculation |
-| Tenant isolation | `business_id` on every row and every query; integration tests that try cross-tenant access; Postgres RLS as a second layer (proposal) |
+| Tenant isolation | `business_id` on every row and every query; outlet scope from `membership` on every outlet query (section 8.3); integration tests that try cross-tenant access; Postgres RLS as a second layer (proposal) |
 | KYC files | Private S3 bucket, SSE-KMS, presigned URLs with 5-min TTL, access logged |
 | Ops console | Separate role, 2FA, IP allowlist, every view of KYC data logged |
 | Data protection | UU PDP: consent at sign-up, processing records, KYC retention policy, data export and delete on request |
 
 ---
 
-## 9. Reliability and observability
+## 10. Reliability and observability
 
 **SLOs**
 
@@ -445,7 +541,7 @@ any unpaid state ─▶ cancelled        paid ─▶ voided (with reason, owner 
 
 ---
 
-## 10. Infrastructure and delivery
+## 11. Infrastructure and delivery
 
 | Item | Proposal |
 |---|---|
@@ -477,18 +573,18 @@ barrapos/
 
 ---
 
-## 11. Build order
+## 12. Build order
 
 | Phase | Backend | App | Web |
 |---|---|---|---|
 | P0 | `ingress`, `worker` (process, deliver, check_ack), provider adapter (sandbox), canary | Foreground service, MQTT, audio, health, pairing | none (seed data) |
-| P1 Basic | `api` modules: identity, tenant, device, staff, onboarding, payments, ledger, reports, billing; recon jobs; recaps | Keypad, dynamic QRIS, feed, shift, settings (Basic) | Portal: dashboard, transactions, settlement, staff, devices, billing |
+| P1 Basic | `api` modules: identity, tenant (outlets, groups, settlement mode), device, staff, onboarding, payments, ledger, reports, billing; scoped access; recon jobs; recaps | Keypad, dynamic QRIS, feed, shift, settings (Basic) | Portal: dashboard, transactions, settlement, staff, devices, billing |
 | P2 Pro kasir | catalog, orders, receipts | Cart, checkout, receipt, printer, settings (Pro) | Portal: menu editor, product reports |
 | P3 Pro ordering | public API, table tokens, e-wallet charge, kitchen tickets | Orders tab, kitchen mode | `menu` app: table menu, pay, status, receipt |
 
 ---
 
-## 12. Decisions needed in review
+## 13. Decisions needed in review
 
 1. **Job queue:** Postgres-backed (River) instead of a separate broker (NATS/Redis). Proposed: River.
 2. **MQTT:** EMQX Cloud managed, or self-hosted EMQX / Mosquitto. Proposed: EMQX Cloud for P0/P1.
@@ -499,3 +595,5 @@ barrapos/
 7. **Tenant isolation:** add Postgres RLS on top of repository checks in P1, or later?
 8. **Status confirmation:** call the provider's GET API before announcing (safer, adds ~300–800 ms) or trust the verified webhook? Proposed: trust verified webhooks; confirm only for providers without signatures.
 9. **Portal and menu:** two Next.js apps as above, or one app with two domains?
+10. **Business day cut-off:** midnight per outlet, or a custom cut-off (for example 04:00) for outlets that close late? Proposed: midnight by default, custom cut-off per outlet.
+11. **Own-account outlets:** does the business owner always see their sales? Proposed: yes, because they run under the owner's brand. A fully separate franchise would be its own business instead.
