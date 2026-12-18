@@ -79,7 +79,7 @@ func setup(t *testing.T) *env {
 	cfg := config.Config{
 		Env: "dev", DatabaseURL: url, JWTSecret: "test-jwt-secret-test-jwt-secret-00",
 		AccessTTL: time.Minute, AdminToken: adminToken, SandboxSecret: secret,
-		AckTimeout: 700 * time.Millisecond, MaxResends: 1,
+		AckTimeout: 700 * time.Millisecond, MaxResends: 1, IntentTTL: 2 * time.Second,
 	}
 	otp := &captureOTP{codes: map[string]string{}}
 	a, err := app.Build(cfg, pool, true, app.Options{OTPSender: otp})

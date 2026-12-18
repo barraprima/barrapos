@@ -1,6 +1,7 @@
 package payments
 
 import (
+	"context"
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/hex"
@@ -73,4 +74,13 @@ func (Sandbox) ParseWebhook(body []byte) (WebhookEvent, error) {
 		}
 	}
 	return ev, nil
+}
+
+// CreateDynamicQR returns a fake payload. It is not a valid QRIS string;
+// the sandbox only pays through dev-webhook with external_id.
+func (Sandbox) CreateDynamicQR(_ context.Context, r DynamicQRRequest) (DynamicQR, error) {
+	return DynamicQR{
+		ProviderRef: "sbx_" + r.ExternalID,
+		QRString:    fmt.Sprintf("SANDBOX-QRIS|%s|%d", r.ExternalID, r.Amount),
+	}, nil
 }

@@ -6,6 +6,7 @@ import (
 	"context"
 	"crypto/subtle"
 	"net/http"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -42,6 +43,7 @@ type App struct {
 	Providers payments.Registry
 	StaticQRs *payments.StaticQRs
 	Ingress   *payments.Ingress
+	Intents   *payments.Intents
 	Gateway   *push.Gateway
 }
 
@@ -84,15 +86,21 @@ func Build(cfg config.Config, pool *pgxpool.Pool, runJobs bool, opts Options) (*
 		return push.OnPaymentConfirmed(a.Queue)(ctx, tx, e)
 	}
 	river.AddWorker(workers, payments.NewProcessWebhookWorker(pool, a.Providers, onPaid))
+	river.AddWorker(workers, payments.NewExpireIntentsWorker(pool))
 	river.AddWorker(workers, push.NewAnnounceWorker(pool, getQueue, deviceAdapter{a.Devices}, waker, settings))
 	river.AddWorker(workers, push.NewCheckAckWorker(pool, getQueue, waker, settings))
 
-	q, err := queue.New(pool, workers, runJobs, 20)
+	q, err := queue.New(pool, workers, runJobs, 20, []*river.PeriodicJob{
+		river.NewPeriodicJob(river.PeriodicInterval(time.Minute),
+			func() (river.JobArgs, *river.InsertOpts) { return payments.ExpireIntentsArgs{}, nil },
+			&river.PeriodicJobOpts{RunOnStart: true}),
+	})
 	if err != nil {
 		return nil, err
 	}
 	a.Queue = q
 	a.Ingress = payments.NewIngress(pool, q, a.Providers)
+	a.Intents = payments.NewIntents(pool, a.Providers, "sandbox", a.Staff, cfg.IntentTTL)
 	a.Gateway = push.NewGateway(pool, deviceAdapter{a.Devices}, a.Devices, push.NewPGBroker(pool))
 	return a, nil
 }
@@ -119,9 +127,11 @@ func (a *App) RegisterAPI(e *echo.Echo) {
 	dev := app.Group("", a.deviceAuth)
 	a.Staff.RegisterDevice(dev)
 	a.Ledger.RegisterDevice(dev)
+	a.Intents.RegisterDevice(dev)
 	cashier := dev.Group("", a.Staff.CashierMiddleware)
 	a.Staff.RegisterCashier(cashier)
 	a.Ledger.RegisterCashier(cashier)
+	a.Intents.RegisterCashier(cashier)
 
 	a.Identity.RegisterAuth(e.Group("/v1/auth"), identity.CookieSettings{Domain: a.Cfg.CookieDomain, Secure: a.Cfg.Env != "dev"})
 	portal := e.Group("/v1/portal", a.Identity.SessionMiddleware)

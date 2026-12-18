@@ -58,7 +58,8 @@ type Entry struct {
 }
 
 // OnPaymentConfirmed records a confirmed payment inside the payments
-// module's transaction. Static payments carry no shift and no cashier.
+// module's transaction. Static payments carry no shift and no cashier;
+// dynamic ones carry the shift and cashier that created the intent.
 func (s *Service) OnPaymentConfirmed(ctx context.Context, tx pgx.Tx, e contracts.PaymentConfirmed) error {
 	day, err := s.dayOf(ctx, e.BusinessID, e.OutletID, e.PaidAt)
 	if err != nil {
@@ -67,6 +68,7 @@ func (s *Service) OnPaymentConfirmed(ctx context.Context, tx pgx.Tx, e contracts
 	return s.insert(ctx, tx, entryRow{
 		id: ids.New("led"), businessID: e.BusinessID, outletID: e.OutletID, day: day,
 		method: e.Source, amount: e.Amount, paymentID: e.PaymentID, issuer: e.Issuer, occurredAt: e.PaidAt,
+		shiftID: e.ShiftID, memberID: e.MemberID, deviceID: e.DeviceID, note: e.Note,
 	})
 }
 

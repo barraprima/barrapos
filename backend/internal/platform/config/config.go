@@ -24,6 +24,7 @@ type Config struct {
 	CookieDomain  string   // e.g. .barrapos.id; empty = host only
 	CORSOrigins   []string // portal origins allowed to call the API with cookies
 	OTPSender     string   // "log" (dev) until an SMS provider is chosen
+	IntentTTL     time.Duration
 }
 
 func Load() (Config, error) {
@@ -42,6 +43,7 @@ func Load() (Config, error) {
 		CookieDomain:  os.Getenv("BARRAPOS_COOKIE_DOMAIN"),
 		CORSOrigins:   splitList(os.Getenv("BARRAPOS_CORS_ORIGINS")),
 		OTPSender:     env("BARRAPOS_OTP_SENDER", "log"),
+		IntentTTL:     envDuration("BARRAPOS_INTENT_TTL", 5*time.Minute),
 	}
 	if c.OTPSender == "log" && c.Env == "prod" {
 		return c, fmt.Errorf("BARRAPOS_OTP_SENDER=log is not allowed in prod")

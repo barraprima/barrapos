@@ -80,9 +80,8 @@ func (w *ProcessWebhookWorker) Work(ctx context.Context, job *river.Job[ProcessW
 }
 
 func (w *ProcessWebhookWorker) recordPaid(ctx context.Context, tx pgx.Tx, provider, eventID string, pp *PaidPayment) error {
-	if pp.QRRef == "" {
-		// Dynamic QRIS and e-wallet (payment intents) arrive with P1.
-		return w.fail(ctx, tx, eventID, "dynamic payments not supported yet")
+	if pp.IntentID != "" {
+		return w.recordDynamic(ctx, tx, provider, eventID, pp)
 	}
 	var (
 		qrID, businessID, scope string
@@ -112,31 +111,37 @@ func (w *ProcessWebhookWorker) recordPaid(ctx context.Context, tx pgx.Tx, provid
 	} else {
 		ev.AnnounceOutletIDs = announce
 	}
+	inserted, err := w.insertPayment(ctx, tx, provider, eventID, pp, ev, qrID)
+	if err != nil || !inserted || w.onPaid == nil {
+		return err
+	}
+	return w.onPaid(ctx, tx, ev)
+}
 
+// insertPayment stores the payment once per provider transaction. It
+// returns false when the transaction was already recorded.
+func (w *ProcessWebhookWorker) insertPayment(ctx context.Context, tx pgx.Tx, provider, eventID string, pp *PaidPayment, ev contracts.PaymentConfirmed, staticQRID string) (bool, error) {
 	var inserted string
-	err = tx.QueryRow(ctx, `
+	err := tx.QueryRow(ctx, `
 		insert into payments.payment
-			(id, business_id, outlet_id, provider, provider_tx_id, source, amount, issuer, paid_at, static_qr_id, webhook_event_id)
-		values ($1, $2, nullif($3, ''), $4, $5, $6, $7, nullif($8, ''), $9, $10, $11)
+			(id, business_id, outlet_id, provider, provider_tx_id, source, amount, issuer, paid_at, static_qr_id, intent_id, webhook_event_id)
+		values ($1, $2, nullif($3, ''), $4, $5, $6, $7, nullif($8, ''), $9, nullif($10, ''), nullif($11, ''), $12)
 		on conflict (provider, provider_tx_id) do nothing
 		returning id`,
 		ev.PaymentID, ev.BusinessID, ev.OutletID, provider, pp.ProviderTxID, ev.Source,
-		ev.Amount, ev.Issuer, ev.PaidAt, qrID, eventID).Scan(&inserted)
+		ev.Amount, ev.Issuer, ev.PaidAt, staticQRID, ev.IntentID, eventID).Scan(&inserted)
 	if db.IsNoRows(err) {
 		// Same transaction reported again under a new event id.
 		logx.Ctx(ctx).Info().Str("provider_tx_id", pp.ProviderTxID).Msg("payment already recorded")
-		return nil
+		return false, nil
 	}
 	if err != nil {
-		return fmt.Errorf("insert payment: %w", err)
+		return false, fmt.Errorf("insert payment: %w", err)
 	}
 	logx.Ctx(ctx).Info().
 		Str("payment_id", ev.PaymentID).Str("business_id", ev.BusinessID).Str("outlet_id", ev.OutletID).
-		Int64("amount", ev.Amount).Msg("payment confirmed")
-	if w.onPaid == nil {
-		return nil
-	}
-	return w.onPaid(ctx, tx, ev)
+		Str("source", ev.Source).Int64("amount", ev.Amount).Msg("payment confirmed")
+	return true, nil
 }
 
 func (w *ProcessWebhookWorker) fail(ctx context.Context, tx pgx.Tx, eventID, reason string) error {

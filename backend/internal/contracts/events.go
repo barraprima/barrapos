@@ -23,6 +23,12 @@ type PaymentConfirmed struct {
 	Issuer            string    `json:"issuer,omitempty"`
 	PaidAt            time.Time `json:"paid_at"`
 	OrderRef          string    `json:"order_ref,omitempty"`
+	// Set for dynamic QRIS: the intent the cashier created on a device.
+	IntentID string `json:"intent_id,omitempty"`
+	DeviceID string `json:"device_id,omitempty"`
+	MemberID string `json:"member_id,omitempty"`
+	ShiftID  string `json:"shift_id,omitempty"`
+	Note     string `json:"note,omitempty"`
 }
 
 // BusinessCreated is published when someone creates a business.

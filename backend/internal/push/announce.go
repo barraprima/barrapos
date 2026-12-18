@@ -59,6 +59,7 @@ type PaymentAnnouncement struct {
 	Issuer     string    `json:"issuer,omitempty"`
 	PaidAt     time.Time `json:"paid_at"`
 	OrderRef   string    `json:"order_ref,omitempty"`
+	IntentID   string    `json:"intent_id,omitempty"`
 	Speak      bool      `json:"speak"`
 	RequestID  string    `json:"request_id"`
 }
@@ -131,7 +132,7 @@ func (w *AnnounceWorker) Work(ctx context.Context, job *river.Job[AnnouncePaymen
 			a := PaymentAnnouncement{
 				Type: "payment", DeliveryID: ids.New("dlv"), PaymentID: e.PaymentID, OutletID: e.OutletID,
 				Amount: e.Amount, Method: e.Source, Issuer: e.Issuer, PaidAt: e.PaidAt,
-				OrderRef: e.OrderRef, Speak: true, RequestID: requestid.From(ctx),
+				OrderRef: e.OrderRef, IntentID: e.IntentID, Speak: true, RequestID: requestid.From(ctx),
 			}
 			payload, err := json.Marshal(a)
 			if err != nil {

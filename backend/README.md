@@ -70,7 +70,8 @@ make test        # unit, architecture rules, end-to-end pipeline against Postgre
 | POST | `/v1/app/pair`, `/v1/app/token` | Pairing code / refresh token |
 | GET | `/v1/app/staff`, `/v1/app/feed`, `/v1/app/shifts/current` | Device token |
 | POST | `/v1/app/staff/sign-in` | Device token + PIN |
-| POST | `/v1/app/shifts/open`, `/shifts/close`, `/cash-sales`, `/staff/sign-out` | Device token + `X-Staff-Token` |
+| POST | `/v1/app/shifts/open`, `/shifts/close`, `/cash-sales`, `/payment-intents`, `/staff/sign-out` | Device token + `X-Staff-Token` |
+| GET, POST | `/v1/app/payment-intents/{id}`, `/payment-intents/{id}/cancel` | Device token (own intents only) |
 | GET | `/v1/ws` | Device access token |
 | POST | `/v1/ops/...` | Admin token (internal, temporary) |
 | GET | `/healthz` | none (every role) |
@@ -79,6 +80,6 @@ Scope: owner and admin see all outlets of their business; area managers see outl
 
 ## Next
 
-- Real aggregator adapter (after the PRD §14 evaluation), dynamic QRIS and payment intents.
+- Real aggregator adapter (after the PRD §14 evaluation). Dynamic QRIS runs on the sandbox provider until then.
 - Gap detector and daily reconciliation jobs; canary on staging.
 - FCM wake-up (currently logged only).

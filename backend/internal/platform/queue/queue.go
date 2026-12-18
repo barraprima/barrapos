@@ -42,7 +42,7 @@ func JobContext(ctx context.Context, m Meta, jobID int64, kind string) context.C
 
 // New creates a River client. With run=false the client only inserts jobs
 // (ingress, api, push); with run=true it also works them (worker).
-func New(pool *pgxpool.Pool, workers *river.Workers, run bool, maxWorkers int) (*Client, error) {
+func New(pool *pgxpool.Pool, workers *river.Workers, run bool, maxWorkers int, periodic []*river.PeriodicJob) (*Client, error) {
 	cfg := &river.Config{
 		Workers: workers,
 		Logger:  slog.New(slog.NewJSONHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelWarn})),
@@ -53,6 +53,7 @@ func New(pool *pgxpool.Pool, workers *river.Workers, run bool, maxWorkers int) (
 		// sound), so new jobs are picked up quickly.
 		cfg.FetchCooldown = 20 * time.Millisecond
 		cfg.FetchPollInterval = 200 * time.Millisecond
+		cfg.PeriodicJobs = periodic
 	}
 	return river.NewClient(riverpgxv5.New(pool), cfg)
 }

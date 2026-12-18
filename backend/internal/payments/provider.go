@@ -4,6 +4,7 @@
 package payments
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"time"
@@ -41,6 +42,23 @@ type Provider interface {
 	Name() string
 	VerifyWebhook(h http.Header, body []byte) error
 	ParseWebhook(body []byte) (WebhookEvent, error)
+}
+
+// DynamicQRRequest asks the provider for a one-time QRIS for an amount.
+type DynamicQRRequest struct {
+	ExternalID string // our payment_intent id; comes back in the webhook
+	Amount     int64
+	ExpiresAt  time.Time
+}
+
+type DynamicQR struct {
+	ProviderRef string
+	QRString    string // EMV QRIS payload the app renders as a QR code
+}
+
+// DynamicQRProvider is implemented by providers that issue dynamic QRIS.
+type DynamicQRProvider interface {
+	CreateDynamicQR(ctx context.Context, r DynamicQRRequest) (DynamicQR, error)
 }
 
 // Registry finds a provider by name.
