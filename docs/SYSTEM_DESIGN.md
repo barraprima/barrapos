@@ -74,7 +74,7 @@ One Go binary, started as separate processes (roles). This is a modular monolith
 | `migrate` | Go | No | One-off job | Runs schema migrations before a deploy. Never at service start-up. |
 | `portal` | Next.js (static export) | Yes | Cloudflare Pages | Owner portal and internal ops console (role-gated). |
 | `menu` | Next.js (static export) | Yes | Cloudflare Pages | Customer web menu, order status, digital receipt. Separate domain. |
-| Android app | Expo + Kotlin module | n/a | n/a | One APK. Mode per device: cashier or kitchen. |
+| Android app | Flutter + native Kotlin module | n/a | n/a | One APK. Mode per device: cashier or kitchen. Foreground service, WebSocket, audio and Bluetooth printing live in Kotlin; Flutter draws the screens. |
 
 All Go roles are one binary, `barrapos <role>` (`ingress`, `api`, `push`, `worker`, `migrate`, and `all` for local development). They share domain code but run and restart separately.
 
@@ -553,7 +553,7 @@ barrapos/
     internal/app/             wiring and adapters between modules
     internal/archtest/        module rules enforced in CI
     internal/e2e/             end-to-end pipeline test
-  app/                        mobile app + native Kotlin module
+  app/                        Flutter app + native Kotlin module (android/)
   web/portal  web/menu        Next.js static exports
   docs/
 ```
@@ -585,7 +585,7 @@ barrapos/
 10. ~~Business day cut-off~~ Decided 2026-12-19: cut-off time per outlet, in the outlet's time zone.
 11. ~~Own-account outlet visibility~~ Decided 2026-12-19: owner sees sales per outlet; setting per outlet, default on.
 12. ~~Static QRIS scope~~ Decided 2026-12-19: per outlet or per business, chosen per QR.
-13. **Mobile framework:** Expo (React Native) like `sigma-mobile`, or Flutter. Either way the foreground service, audio and Bluetooth printing are a native Kotlin module.
+13. ~~Mobile framework~~ Decided 2026-12-19: Flutter for the screens, native Kotlin module for the foreground service, WebSocket, audio and Bluetooth printing. Hot fixes without a store release would need Shorebird (evaluate later).
 
 ---
 

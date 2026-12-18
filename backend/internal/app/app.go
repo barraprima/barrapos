@@ -10,14 +10,17 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/labstack/echo/v4"
+	"github.com/labstack/echo/v4/middleware"
 	"github.com/riverqueue/river"
 
 	"github.com/barraprima/barrapos/backend/internal/contracts"
 	"github.com/barraprima/barrapos/backend/internal/device"
+	"github.com/barraprima/barrapos/backend/internal/identity"
 	"github.com/barraprima/barrapos/backend/internal/payments"
 	"github.com/barraprima/barrapos/backend/internal/platform/config"
 	"github.com/barraprima/barrapos/backend/internal/platform/httpx"
 	"github.com/barraprima/barrapos/backend/internal/platform/queue"
+	"github.com/barraprima/barrapos/backend/internal/platform/requestid"
 	"github.com/barraprima/barrapos/backend/internal/push"
 	"github.com/barraprima/barrapos/backend/internal/tenant"
 )
@@ -28,6 +31,7 @@ type App struct {
 	Pool      *pgxpool.Pool
 	Queue     *queue.Client
 	Tenant    *tenant.Service
+	Identity  *identity.Service
 	Devices   *device.Service
 	Providers payments.Registry
 	StaticQRs *payments.StaticQRs
@@ -35,10 +39,22 @@ type App struct {
 	Gateway   *push.Gateway
 }
 
+// Options replace defaults, mainly for tests.
+type Options struct {
+	OTPSender identity.OTPSender
+}
+
 // Build creates every module. runJobs is true only for the worker role.
-func Build(cfg config.Config, pool *pgxpool.Pool, runJobs bool) (*App, error) {
+func Build(cfg config.Config, pool *pgxpool.Pool, runJobs bool, opts Options) (*App, error) {
+	if opts.OTPSender == nil {
+		opts.OTPSender = identity.LogSender{}
+	}
 	a := &App{Cfg: cfg, Pool: pool}
-	a.Tenant = tenant.NewService(pool)
+	// tenant publishes BusinessCreated; identity makes the creator owner.
+	a.Tenant = tenant.NewService(pool, func(ctx context.Context, tx pgx.Tx, e contracts.BusinessCreated) error {
+		return a.Identity.OnBusinessCreated(ctx, tx, e)
+	})
+	a.Identity = identity.NewService(pool, opts.OTPSender, a.Tenant, cfg.JWTSecret)
 	outlets := outletAdapter{a.Tenant}
 	a.Devices = device.NewService(pool, outlets, cfg.JWTSecret, cfg.AccessTTL)
 	a.Providers = payments.NewRegistry(payments.Sandbox{Secret: cfg.SandboxSecret})
@@ -73,10 +89,29 @@ func (a *App) RegisterIngress(e *echo.Echo) {
 	a.Ingress.Register(e)
 }
 
-// RegisterAPI adds app and ops routes.
+// RegisterAPI adds app, portal and ops routes.
 func (a *App) RegisterAPI(e *echo.Echo) {
 	a.health(e, "api")
+	if len(a.Cfg.CORSOrigins) > 0 {
+		e.Use(middleware.CORSWithConfig(middleware.CORSConfig{
+			AllowOrigins:     a.Cfg.CORSOrigins,
+			AllowCredentials: true,
+			AllowHeaders:     []string{"Content-Type", "Authorization", requestid.Header},
+			ExposeHeaders:    []string{requestid.Header},
+		}))
+	}
 	a.Devices.RegisterApp(e.Group("/v1/app"))
+
+	a.Identity.RegisterAuth(e.Group("/v1/auth"), identity.CookieSettings{Domain: a.Cfg.CookieDomain, Secure: a.Cfg.Env != "dev"})
+	portal := e.Group("/v1/portal", a.Identity.SessionMiddleware)
+	a.Identity.RegisterPortal(portal)
+	a.Tenant.RegisterPortal(portal)
+	biz := portal.Group("/businesses/:business_id", a.Identity.ScopeMiddleware)
+	a.Tenant.RegisterBusiness(biz)
+	a.Identity.RegisterBusiness(biz, a.Tenant)
+	a.Devices.RegisterBusiness(biz)
+	a.StaticQRs.RegisterBusiness(biz)
+
 	ops := e.Group("/v1/ops", a.opsAuth)
 	a.Tenant.RegisterOps(ops)
 	a.Devices.RegisterOps(ops)

@@ -96,7 +96,7 @@ func run(ctx context.Context, role string) error {
 	}
 
 	runJobs := role == "worker" || role == "all"
-	a, err := app.Build(cfg, pool, runJobs)
+	a, err := app.Build(cfg, pool, runJobs, app.Options{})
 	if err != nil {
 		return err
 	}

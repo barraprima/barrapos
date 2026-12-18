@@ -25,5 +25,14 @@ type PaymentConfirmed struct {
 	OrderRef          string    `json:"order_ref,omitempty"`
 }
 
+// BusinessCreated is published when someone creates a business.
+type BusinessCreated struct {
+	BusinessID  string `json:"business_id"`
+	OwnerUserID string `json:"owner_user_id"`
+}
+
+// BusinessCreatedHandler is called inside the publishing transaction.
+type BusinessCreatedHandler func(ctx context.Context, tx pgx.Tx, e BusinessCreated) error
+
 // PaymentConfirmedHandler is called inside the publishing transaction.
 type PaymentConfirmedHandler func(ctx context.Context, tx pgx.Tx, e PaymentConfirmed) error

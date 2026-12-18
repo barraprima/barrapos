@@ -36,6 +36,7 @@ const (
 )
 
 type env struct {
+	otp     *captureOTP
 	t       *testing.T
 	ctx     context.Context
 	pool    *pgxpool.Pool
@@ -49,7 +50,7 @@ func setup(t *testing.T) *env {
 	if url == "" {
 		t.Skip("BARRAPOS_TEST_DATABASE_URL not set")
 	}
-	logx.Init("e2e", "warn", true)
+	logx.Init("e2e", "error", true)
 	ctx, cancel := context.WithCancel(context.Background())
 
 	pool, err := db.Open(ctx, url)
@@ -60,8 +61,14 @@ func setup(t *testing.T) *env {
 	// Cancel first so the push broker releases its LISTEN connection,
 	// then close the pool.
 	t.Cleanup(func() { cancel(); pool.Close() })
-	_, err = pool.Exec(ctx, `drop schema if exists tenant, device, payments, push cascade;
-		drop schema public cascade; create schema public;`)
+	// Drop every application schema, whatever modules exist.
+	_, err = pool.Exec(ctx, `do $$ declare r record; begin
+		for r in select nspname from pg_namespace
+			where nspname not like 'pg\_%' and nspname not in ('information_schema', 'public') loop
+			execute format('drop schema %I cascade', r.nspname);
+		end loop;
+		drop schema public cascade; create schema public;
+		end $$;`)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -74,7 +81,8 @@ func setup(t *testing.T) *env {
 		AccessTTL: time.Minute, AdminToken: adminToken, SandboxSecret: secret,
 		AckTimeout: 700 * time.Millisecond, MaxResends: 1,
 	}
-	a, err := app.Build(cfg, pool, true)
+	otp := &captureOTP{codes: map[string]string{}}
+	a, err := app.Build(cfg, pool, true, app.Options{OTPSender: otp})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -92,7 +100,7 @@ func setup(t *testing.T) *env {
 	a.RegisterIngress(ei)
 	a.RegisterAPI(ea)
 	a.RegisterPush(ep)
-	e := &env{t: t, ctx: ctx, pool: pool,
+	e := &env{otp: otp, t: t, ctx: ctx, pool: pool,
 		ingress: httptest.NewServer(ei), api: httptest.NewServer(ea), push: httptest.NewServer(ep)}
 	t.Cleanup(e.ingress.Close)
 	t.Cleanup(e.api.Close)

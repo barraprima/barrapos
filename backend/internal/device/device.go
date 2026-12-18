@@ -73,7 +73,8 @@ type Pairing struct {
 }
 
 // CreatePairing makes a single-use code the owner shows to the new device.
-func (s *Service) CreatePairing(ctx context.Context, outletID, mode string) (Pairing, error) {
+// businessID, when set, must own the outlet (portal calls); ops calls pass "".
+func (s *Service) CreatePairing(ctx context.Context, businessID, outletID, mode string) (Pairing, error) {
 	if mode == "" {
 		mode = "cashier"
 	}
@@ -83,6 +84,9 @@ func (s *Service) CreatePairing(ctx context.Context, outletID, mode string) (Pai
 	o, err := s.outlets.LookupOutlet(ctx, outletID)
 	if err != nil {
 		return Pairing{}, err
+	}
+	if businessID != "" && o.BusinessID != businessID {
+		return Pairing{}, httpx.ErrNotFound
 	}
 	code, err := randomCode()
 	if err != nil {
@@ -202,6 +206,49 @@ func (s *Service) AnnounceDevices(ctx context.Context, outletIDs []string) ([]De
 		out = append(out, d)
 	}
 	return out, rows.Err()
+}
+
+// Listed is a device as shown in the portal.
+type Listed struct {
+	ID         string          `json:"id"`
+	OutletID   string          `json:"outlet_id"`
+	Name       string          `json:"name"`
+	Mode       string          `json:"mode"`
+	Revoked    bool            `json:"revoked"`
+	LastSeenAt *time.Time      `json:"last_seen_at"`
+	LastHealth json.RawMessage `json:"last_health,omitempty"`
+	CreatedAt  time.Time       `json:"created_at"`
+}
+
+// ListDevices lists a business's devices, filtered to outlets (nil = all).
+func (s *Service) ListDevices(ctx context.Context, businessID string, outlets []string) ([]Listed, error) {
+	rows, err := s.pool.Query(ctx, `
+		select id, outlet_id, name, mode, revoked_at is not null, last_seen_at, last_health, created_at
+		from device.device where business_id = $1 and ($2::text[] is null or outlet_id = any($2))
+		order by created_at`, businessID, outlets)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (Listed, error) {
+		var d Listed
+		err := r.Scan(&d.ID, &d.OutletID, &d.Name, &d.Mode, &d.Revoked, &d.LastSeenAt, &d.LastHealth, &d.CreatedAt)
+		return d, err
+	})
+}
+
+// Revoke disables a device. allowed reports whether the caller may manage
+// the device's outlet.
+func (s *Service) Revoke(ctx context.Context, businessID, deviceID string, allowed func(outletID string) bool) error {
+	var outletID string
+	err := s.pool.QueryRow(ctx, `select outlet_id from device.device where id = $1 and business_id = $2`, deviceID, businessID).Scan(&outletID)
+	if db.IsNoRows(err) || (err == nil && !allowed(outletID)) {
+		return httpx.ErrNotFound
+	}
+	if err != nil {
+		return err
+	}
+	_, err = s.pool.Exec(ctx, `update device.device set revoked_at = now() where id = $1 and revoked_at is null`, deviceID)
+	return err
 }
 
 // RecordHealth stores the latest health report from a device.

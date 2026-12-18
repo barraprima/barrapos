@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/labstack/echo/v4"
 
+	"github.com/barraprima/barrapos/backend/internal/platform/access"
 	"github.com/barraprima/barrapos/backend/internal/platform/httpx"
 	"github.com/barraprima/barrapos/backend/internal/platform/ids"
 )
@@ -102,6 +103,26 @@ func (s *StaticQRs) Create(ctx context.Context, businessID string, in NewStaticQ
 		return StaticQR{}, httpx.NewError(http.StatusConflict, "conflict", "this provider QR reference is already registered")
 	}
 	return q, err
+}
+
+// RegisterBusiness adds portal routes (owner and admin only).
+func (s *StaticQRs) RegisterBusiness(g *echo.Group) {
+	g.POST("/static-qrs", func(c echo.Context) error {
+		ctx := c.Request().Context()
+		sc, err := access.RequireAdmin(ctx)
+		if err != nil {
+			return err
+		}
+		var in NewStaticQR
+		if err := c.Bind(&in); err != nil {
+			return httpx.BadRequest("invalid JSON body")
+		}
+		q, err := s.Create(ctx, sc.BusinessID, in)
+		if err != nil {
+			return err
+		}
+		return c.JSON(http.StatusCreated, q)
+	})
 }
 
 func (s *StaticQRs) RegisterOps(g *echo.Group) {

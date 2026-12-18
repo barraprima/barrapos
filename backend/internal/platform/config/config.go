@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -20,6 +21,9 @@ type Config struct {
 	SandboxSecret string // HMAC secret of the sandbox payment provider
 	AckTimeout    time.Duration
 	MaxResends    int
+	CookieDomain  string   // e.g. .barrapos.id; empty = host only
+	CORSOrigins   []string // portal origins allowed to call the API with cookies
+	OTPSender     string   // "log" (dev) until an SMS provider is chosen
 }
 
 func Load() (Config, error) {
@@ -35,6 +39,12 @@ func Load() (Config, error) {
 		SandboxSecret: os.Getenv("BARRAPOS_SANDBOX_SECRET"),
 		AckTimeout:    envDuration("BARRAPOS_ACK_TIMEOUT", 10*time.Second),
 		MaxResends:    envInt("BARRAPOS_MAX_RESENDS", 3),
+		CookieDomain:  os.Getenv("BARRAPOS_COOKIE_DOMAIN"),
+		CORSOrigins:   splitList(os.Getenv("BARRAPOS_CORS_ORIGINS")),
+		OTPSender:     env("BARRAPOS_OTP_SENDER", "log"),
+	}
+	if c.OTPSender == "log" && c.Env == "prod" {
+		return c, fmt.Errorf("BARRAPOS_OTP_SENDER=log is not allowed in prod")
 	}
 	if c.DatabaseURL == "" {
 		return c, fmt.Errorf("BARRAPOS_DATABASE_URL is required")
@@ -46,6 +56,16 @@ func Load() (Config, error) {
 		c.JWTSecret = "dev-only-insecure-secret-change-me-0000"
 	}
 	return c, nil
+}
+
+func splitList(v string) []string {
+	var out []string
+	for _, p := range strings.Split(v, ",") {
+		if p = strings.TrimSpace(p); p != "" {
+			out = append(out, p)
+		}
+	}
+	return out
 }
 
 func env(k, def string) string {

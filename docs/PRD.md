@@ -204,7 +204,7 @@ Summary only. [SYSTEM_DESIGN.md](SYSTEM_DESIGN.md) is the source of truth.
 | Backend API | Go (same conventions as `sigma-api`), Postgres | Multi-tenant: business, outlet, device, staff |
 | Webhook ingress | Go service, separate deploy | Signature verification, idempotent store, queue. Must stay up while the API deploys. |
 | Realtime push | Own WebSocket gateway as primary, FCM high-priority as secondary | Device ACKs each announcement; server re-sends until ACK or limit |
-| Device app | Expo/React Native plus a **native Android module** (Kotlin) | Foreground service, WebSocket client, audio playback, boot receiver. Needs a dev build, not Expo Go. |
+| Device app | Flutter plus a **native Android module** (Kotlin) | Foreground service, WebSocket client, audio playback, boot receiver and Bluetooth printing in Kotlin; screens in Flutter. |
 | Audio | Pre-recorded Bahasa Indonesia number clips stitched on the device; Android TTS `id-ID` as fallback | Works offline and sounds natural |
 | Owner portal | Next.js | Same stack as `barraprima-web` |
 | Notifications | FCM push and in-portal recap; no WhatsApp Business API | |
