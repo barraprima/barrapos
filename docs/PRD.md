@@ -85,7 +85,7 @@ The selling point is **fraud prevention plus owner visibility**, not the speaker
 - Aggregator sandbox account, then production with one sub-merchant.
 - Static QRIS. Webhook to backend, backend to push, push to Android app, app speaks.
 - Measure end-to-end latency and missed-announcement rate on real phones (Xiaomi, Oppo, Vivo, Samsung, Realme).
-- Daily recap sent by WhatsApp to the owner (manual or semi-automated).
+- Daily recap for the owner in the portal, with a push notification.
 - **Exit criteria:** p95 under 5 s; under 0.5% missed announcements over 2 weeks; pilot owners say they would pay.
 
 ### P1: Soundbox SaaS (MVP)
@@ -136,7 +136,7 @@ P2 and P3 are build phases. They are sold together as the Pro package (section 1
 ### 8.3 Owner portal (web, mobile-first)
 - **FR-15** Live dashboard per outlet and across all outlets: today's total, QRIS compared with cash, transaction count.
 - **FR-16** Transaction list with export (CSV/XLSX), filterable by outlet, cashier, method and date.
-- **FR-17** Daily recap at outlet closing time, by WhatsApp and in-app.
+- **FR-17** Daily recap at each outlet's business day cut-off, in the portal, with a push notification to the owner. No WhatsApp Business API (decided 2026-12-19).
 - **FR-18** Staff management: create staff, set PIN, deactivate. Device management: list and revoke.
 - **FR-19** Settlement view: what the aggregator has settled to the bank account and what is pending. Read from the aggregator's API; BarraPOS never computes funds.
 - **FR-20** Subscription and billing page: plan, invoices, payment.
@@ -197,15 +197,17 @@ Subscription: Merchant ──pays invoice──▶ Barraprima's own aggregator a
 
 ## 10. System architecture
 
+Summary only. [SYSTEM_DESIGN.md](SYSTEM_DESIGN.md) is the source of truth.
+
 | Component | Tech | Notes |
 |---|---|---|
 | Backend API | Go (same conventions as `sigma-api`), Postgres | Multi-tenant: business, outlet, device, staff |
 | Webhook ingress | Go service, separate deploy | Signature verification, idempotent store, queue. Must stay up while the API deploys. |
-| Realtime push | MQTT broker (EMQX or similar) as primary, FCM high-priority as secondary | Device ACKs each announcement; server re-sends until ACK or TTL |
-| Device app | Expo/React Native plus a **native Android module** (Kotlin) | Foreground service, MQTT client, audio playback, boot receiver. Needs a dev build, not Expo Go. |
+| Realtime push | Own WebSocket gateway as primary, FCM high-priority as secondary | Device ACKs each announcement; server re-sends until ACK or limit |
+| Device app | Expo/React Native plus a **native Android module** (Kotlin) | Foreground service, WebSocket client, audio playback, boot receiver. Needs a dev build, not Expo Go. |
 | Audio | Pre-recorded Bahasa Indonesia number clips stitched on the device; Android TTS `id-ID` as fallback | Works offline and sounds natural |
 | Owner portal | Next.js | Same stack as `barraprima-web` |
-| Notifications | WhatsApp Business API (daily recap), FCM | |
+| Notifications | FCM push and in-portal recap; no WhatsApp Business API | |
 | Files | S3-compatible private bucket | KYC documents encrypted, short-lived presigned URLs |
 
 ### 10.1 Payment event pipeline
@@ -213,7 +215,7 @@ Subscription: Merchant ──pays invoice──▶ Barraprima's own aggregator a
 2. Ingress stores the raw event with a **unique key on the provider transaction ID**. Duplicates return 200 and are dropped.
 3. Ingress optionally re-checks status with the aggregator's GET API before treating the payment as final.
 4. Ingress writes a ledger entry and resolves the outlet.
-5. Backend publishes to the outlet's MQTT topic and sends FCM in parallel.
+5. Backend sends a delivery to each of the outlet's devices over the WebSocket, and FCM in parallel.
 6. Device plays the announcement once per transaction ID (device-side dedupe as well) and ACKs.
 7. With no ACK within 10 s, the backend re-publishes up to N times, then flags the device as unhealthy on the owner dashboard.
 8. A reconciliation job compares the ledger with the aggregator's transaction report daily and alerts on mismatches.
@@ -243,7 +245,7 @@ Two packages per outlet, plus add-ons. Build phases (section 7) are not packages
 - Dynamic QRIS from the amount keypad.
 - Voice announcement for both static and dynamic payments.
 - Cash entry, shifts, cash count with variance.
-- Owner portal: live dashboard, transactions, settlement view, daily WhatsApp recap.
+- Owner portal: live dashboard, transactions, settlement view, daily recap (portal and push).
 - 1 device included.
 
 ### 12.2 Pro: "Kasir & Order"
@@ -252,7 +254,7 @@ Two packages per outlet, plus add-ons. Build phases (section 7) are not packages
 
 - **Menu:** one catalog per business, shared by outlets, with categories, variants, add-ons, price per outlet and a sold-out toggle.
 - **Kasir:** cart, split payment (QRIS, cash or both), discounts, tax and service charge, void and refund records.
-- **Receipts:** digital receipt (link or WhatsApp) included; Bluetooth thermal printer supported.
+- **Receipts:** digital receipt link included (the cashier can share it through their own WhatsApp with a `wa.me` link, no API cost); Bluetooth thermal printer supported.
 - **Ordering:** table or counter QR opens a web menu; the customer orders and pays by dynamic QRIS, or chooses "pay at cashier".
 - **Kitchen:** order tickets on the device or a printer, with order status.
 - **Reports:** sales per product, per category and per cashier.
@@ -337,7 +339,7 @@ These are the problems that will hit once real merchants are live. Most are not 
 - **Android OEM battery management** (Xiaomi, Oppo, Vivo, Realme) kills the background service, so announcements stop. Use a per-OEM setup wizard for autostart and battery exemption, show a health indicator, and alert the owner when a device goes silent.
 - **Phone not at the counter.** The owner's phone leaves with the owner, or staff use their personal phone. Recommend a dedicated cheap Android phone per outlet (Rp 1–1,5 jt) and consider bundling or renting one.
 - **Silent or misrouted audio.** Media volume at 0, Do Not Disturb, Bluetooth earbuds or a car connected, or another app playing music. Check volume and audio route before each announcement and show an on-screen alert too.
-- **Connectivity at the outlet.** Weak 4G in basements, food courts and markets. MQTT reconnects with backoff; the server re-pushes after reconnect, but late announcements confuse cashiers. Show the time the payment happened, not the time it was announced.
+- **Connectivity at the outlet.** Weak 4G in basements, food courts and markets. The WebSocket reconnects with backoff; the server re-pushes after reconnect, but late announcements confuse cashiers. Show the time the payment happened, not the time it was announced.
 - **Shared phones and staff turnover.** Cashiers leave with PINs known. Make PIN reset easy for owners and keep an audit log per staff.
 - **App updates.** Merchants rarely update apps. Use a forced minimum version for breaking changes and Play in-app updates.
 - **Play Store policy.** Android 14+ requires a declared foreground service type and justification. Prepare the declaration and a demo video. A rejection blocks releases.
@@ -366,7 +368,7 @@ These are the problems that will hit once real merchants are live. Most are not 
 ### 15.8 Team and operating load
 - An on-call rotation is needed for webhook ingress and the push pipeline. A silent outage at lunch hour is the worst-case incident.
 - Status page and broadcast channel (WhatsApp) for incidents.
-- Runbooks: aggregator down, MQTT broker down, mass device silence after an app release, reconciliation mismatch.
+- Runbooks: aggregator down, push gateway down, mass device silence after an app release, reconciliation mismatch.
 
 ## 16. Open questions
 
@@ -375,7 +377,7 @@ These are the problems that will hit once real merchants are live. Most are not 
 3. Are personal bank accounts acceptable for sole-proprietor merchants?
 4. Is there partner revenue share, and does it change pricing?
 5. Should a dedicated device bundle (phone plus standee) be offered from P1 to reduce "phone not at counter" issues?
-6. WhatsApp Business API provider and the cost per recap message.
+6. ~~WhatsApp Business API~~ Decided 2026-12-19: not used.
 7. Brand name: keep "BarraPOS" or choose a consumer-facing name?
 8. Does the aggregator support a static QRIS per outlet **with a payment webhook**? Static mode in Basic depends on it.
 9. Pro price point: Rp 149.000 against what pilot merchants pay for their current POS.

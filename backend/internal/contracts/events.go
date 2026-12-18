@@ -1,0 +1,29 @@
+// Package contracts holds the events modules exchange. A module publishes
+// an event inside its own transaction; subscribers turn it into jobs.
+// Payloads carry everything a subscriber needs, so no module has to read
+// another module's tables. The same payloads can later travel over NATS,
+// SQS or Kafka without changes.
+package contracts
+
+import (
+	"context"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+)
+
+// PaymentConfirmed is published once per provider transaction.
+type PaymentConfirmed struct {
+	PaymentID         string    `json:"payment_id"`
+	BusinessID        string    `json:"business_id"`
+	OutletID          string    `json:"outlet_id,omitempty"` // empty for business-scope static QRIS
+	AnnounceOutletIDs []string  `json:"announce_outlet_ids"`
+	Source            string    `json:"source"` // qris_static, qris_dynamic, ewallet
+	Amount            int64     `json:"amount"`
+	Issuer            string    `json:"issuer,omitempty"`
+	PaidAt            time.Time `json:"paid_at"`
+	OrderRef          string    `json:"order_ref,omitempty"`
+}
+
+// PaymentConfirmedHandler is called inside the publishing transaction.
+type PaymentConfirmedHandler func(ctx context.Context, tx pgx.Tx, e PaymentConfirmed) error

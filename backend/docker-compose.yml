@@ -1,0 +1,58 @@
+# Local development: Postgres plus every role as its own container, the
+# same split as production. For a quicker loop: `make dev` (one process).
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: barrapos
+      POSTGRES_PASSWORD: barrapos
+      POSTGRES_DB: barrapos
+    ports: ["5433:5432"]
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U barrapos"]
+      interval: 2s
+      retries: 20
+
+  migrate:
+    build: .
+    command: ["migrate"]
+    env_file: .env
+    environment: &db
+      BARRAPOS_DATABASE_URL: postgres://barrapos:barrapos@postgres:5432/barrapos?sslmode=disable
+    depends_on:
+      postgres: { condition: service_healthy }
+
+  ingress:
+    build: .
+    command: ["ingress"]
+    env_file: .env
+    environment: *db
+    ports: ["8081:8081"]
+    depends_on: { migrate: { condition: service_completed_successfully } }
+
+  api:
+    build: .
+    command: ["api"]
+    env_file: .env
+    environment: *db
+    ports: ["8080:8080"]
+    depends_on: { migrate: { condition: service_completed_successfully } }
+
+  push:
+    build: .
+    command: ["push"]
+    env_file: .env
+    environment: *db
+    ports: ["8082:8082"]
+    depends_on: { migrate: { condition: service_completed_successfully } }
+
+  worker:
+    build: .
+    command: ["worker"]
+    env_file: .env
+    environment: *db
+    depends_on: { migrate: { condition: service_completed_successfully } }
+
+volumes:
+  pgdata:

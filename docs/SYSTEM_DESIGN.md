@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Draft v0.2, for review (adds multiple branches, section 8) |
+| Status | v0.3: decisions taken for development (infrastructure, push, module rules, request IDs) |
 | Date | 2026-12-19 |
 | Related | [PRD.md](PRD.md), mockups (design canvas) |
 | Scope | Basic (soundbox) and Pro (kasir, menu, ordering, kitchen) |
@@ -15,7 +15,7 @@ The design is driven by a few hard requirements from the PRD. Everything else is
 
 | # | Requirement | Design consequence |
 |---|---|---|
-| G1 | Webhook to sound under 5 s (p95) | Dedicated webhook ingress, push over a persistent connection (MQTT), no polling on the critical path |
+| G1 | Webhook to sound under 5 s (p95) | Dedicated webhook ingress, push over a persistent WebSocket, no polling on the critical path |
 | G2 | Never announce twice, never announce an unpaid payment | Idempotency keyed on the provider transaction ID at every hop: ingress, ledger, push, device |
 | G3 | Webhook ingress 99.9% available, even during deploys | Ingress is its own small service with its own deploy, separate from the API |
 | G4 | Static QRIS is backend only | Static payments enter only through the webhook; no device endpoint can create or edit them |
@@ -34,55 +34,33 @@ The design is driven by a few hard requirements from the PRD. Everything else is
 | Peak payments per second (lunch) | ~3 | ~40 |
 | Orders per day (Pro) | small | 300.000 |
 
-This fits on one Postgres instance and one MQTT cluster with large headroom. The design avoids Kafka, Kubernetes-only tools and microservice sprawl until the numbers say otherwise.
+This fits on one small server and one managed Postgres with large headroom (section 11). The design avoids Kafka, Kubernetes-only tools and microservice sprawl until the numbers say otherwise.
 
 ---
 
 ## 2. Architecture overview
 
+One Go binary, started as separate processes (roles). This is a modular monolith, not microservices; section 14 lists the rules that keep later extraction cheap.
+
 ```
-                          ┌──────────────────────────────┐
-  Aggregator (Xendit /    │  Payment aggregator (PJP)    │
-  Midtrans / ...)         │  QRIS, e-wallet, KYC, settle │
-                          └───────┬───────────────▲──────┘
-                       webhooks   │               │ REST (create QR, status,
-                                  ▼               │  reports, onboarding)
- ┌────────────────────────────────────────────────┼──────────────────────────┐
- │ BarraPOS backend (Go)                          │                          │
- │                                                │                          │
- │  ┌──────────────┐  insert   ┌────────────┐     │     ┌─────────────────┐  │
- │  │ ingress      │──────────▶│ Postgres   │◀────┴─────│ api             │  │
- │  │ (webhooks)   │  + job    │ (data +    │           │ (REST, auth,    │  │
- │  └──────────────┘           │  job queue)│◀──────────│  business logic)│  │
- │                             └─────▲──────┘           └──▲───────▲──────┘  │
- │                                   │ jobs                │       │         │
- │                             ┌─────┴──────┐              │       │         │
- │                             │ worker     │──────────────┘       │         │
- │                             │ (payments, │  publish             │         │
- │                             │  push,     │─────────┐            │         │
- │                             │  recon,    │         ▼            │         │
- │                             │  recaps,   │   ┌───────────┐      │         │
- │                             │  billing)  │   │ EMQX      │      │         │
- │                             └─────┬──────┘   │ (MQTT)    │      │         │
- │                                   │ FCM      └─────┬─────┘      │         │
- └───────────────────────────────────┼────────────────┼────────────┼─────────┘
-                                     ▼                ▼            │ HTTPS
-                              ┌───────────────────────────┐        │
-                              │ Android app (outlet)      │────────┤
-                              │ cashier mode / kitchen    │        │
-                              │ mode, printer (ESC/POS)   │        │
-                              └───────────────────────────┘        │
-                              ┌───────────────────────────┐        │
-                              │ portal (Next.js)          │────────┤
-                              │ owner + internal ops      │        │
-                              └───────────────────────────┘        │
-                              ┌───────────────────────────┐        │
-                              │ menu (Next.js, public)    │────────┘
-                              │ table menu, order status, │
-                              │ digital receipt           │
-                              └───────────────────────────┘
-  Side services: S3 (files), WhatsApp BSP (recaps, receipts), SMS/WA OTP,
-                 secret manager, observability stack.
+  Payment aggregator (PJP): QRIS, e-wallet, KYC, settlement
+        │ webhooks                         ▲ REST (create QR, status, reports)
+        ▼                                  │
+ ┌──────────────────────── Lightsail server (Singapore) ──────────────────────┐
+ │  barrapos ingress ──┐                                                       │
+ │  (webhooks)         │ insert event + job (one transaction)                  │
+ │                     ▼                                                       │
+ │  barrapos worker ◀── Postgres (Lightsail managed): data + River job queue   │
+ │  (River jobs)       ▲            │ LISTEN/NOTIFY push_delivery              │
+ │                     │            ▼                                          │
+ │  barrapos api ──────┘      barrapos push ── WebSocket ──▶ Android app       │
+ │  (REST: app, portal, ops)  (gateway)     + FCM wake-up    (cashier/kitchen) │
+ └─────────────────────────────────────────────────────────────────────────────┘
+        ▲ HTTPS
+        ├── portal (Next.js static on Cloudflare Pages): owner + ops
+        └── menu   (Next.js static on Cloudflare Pages): table menu, receipts
+  Side services: S3 (files, backups), FCM (free), Cloudflare (DNS, TLS, CDN).
+  No WhatsApp Business API: recaps stay in the portal and in push notifications.
 ```
 
 ### Deployables
@@ -91,14 +69,14 @@ This fits on one Postgres instance and one MQTT cluster with large headroom. The
 |---|---|---|---|---|
 | `ingress` | Go | Yes (aggregator only) | Replicas (stateless) | Smallest possible code. Verify, store, enqueue, return 200. |
 | `api` | Go | Yes | Replicas (stateless) | REST for app, portal and menu. All business rules. |
-| `worker` | Go | No | Replicas (job queue) | Async jobs and the push dispatcher. |
+| `worker` | Go | No | Replicas (job queue) | Async jobs: payments, announcements, retries, reconciliation, recaps, billing. |
+| `push` | Go | Yes (devices) | Replicas (connections) | WebSocket gateway. One connection per device. Deployed rarely, so `api` deploys never disconnect phones. |
 | `migrate` | Go | No | One-off job | Runs schema migrations before a deploy. Never at service start-up. |
-| EMQX | Managed or self-hosted | Yes (devices) | Cluster | MQTT 5 over TLS. Device auth by JWT. |
-| `portal` | Next.js | Yes | Replicas / edge | Owner portal and internal ops console (role-gated). |
-| `menu` | Next.js | Yes | Edge cache | Customer web menu, order status, digital receipt. Separate domain. |
+| `portal` | Next.js (static export) | Yes | Cloudflare Pages | Owner portal and internal ops console (role-gated). |
+| `menu` | Next.js (static export) | Yes | Cloudflare Pages | Customer web menu, order status, digital receipt. Separate domain. |
 | Android app | Expo + Kotlin module | n/a | n/a | One APK. Mode per device: cashier or kitchen. |
 
-`ingress`, `api`, `worker` and `migrate` are built from one Go module with several `cmd/` entry points, so they share domain code but deploy separately.
+All Go roles are one binary, `barrapos <role>` (`ingress`, `api`, `push`, `worker`, `migrate`, and `all` for local development). They share domain code but run and restart separately.
 
 ---
 
@@ -141,7 +119,7 @@ One Go service, organised as modules with clear boundaries. Each module owns its
 | `ledger` | One entry per money movement: QRIS, e-wallet, cash, refund records, voids | All |
 | `catalog` | Categories, items, variants, add-ons, outlet prices, availability | Pro |
 | `orders` | Cart checkout, table orders, order state machine, kitchen tickets | Pro |
-| `receipts` | Receipt snapshot, digital receipt link, WhatsApp send | Pro |
+| `receipts` | Receipt snapshot, digital receipt link (shared through a `wa.me` link from the cashier's own WhatsApp, no API cost) | Pro |
 | `reports` | Dashboards, exports, daily recap content | All (more in Pro) |
 | `billing` | Plans, trials, subscriptions, invoices, entitlements | All |
 | `ops` | Internal support views: outlet health, recent webhooks, deliveries, reconciliation | Internal |
@@ -164,46 +142,38 @@ Runs jobs from the Postgres job queue (proposal: [River](https://riverqueue.com)
 | Job | Trigger | What it does |
 |---|---|---|
 | `process_webhook` | ingress | Parse with the provider adapter, optionally confirm status with the provider's GET API, upsert `payment`, write `ledger_entry`, update the intent or order, enqueue `deliver_announcement` |
-| `deliver_announcement` | payment confirmed | Publish to MQTT for each target device, send FCM wake-up, create `delivery` rows, schedule `check_ack` |
-| `check_ack` | +10 s | Re-publish unacked deliveries, up to 3 times. Then mark the device unhealthy and alert the owner. |
+| `push.announce_payment` | payment confirmed | Create one `delivery` per target device, `NOTIFY push_delivery`, send FCM wake-up, schedule `push.check_ack` |
+| `push.check_ack` | +10 s | Re-publish unacked deliveries, up to 3 times. Then mark the device unhealthy and alert the owner. |
 | `deliver_order_event` | order state change | Push to kitchen and cashier devices; trigger auto-print rules |
 | `expire_intents` | every minute | Mark dynamic QRIS intents past expiry as `expired` |
 | `poll_recent_payments` | every 2 min during opening hours | Webhook gap detector: list the provider's last 15 min of payments per sub-merchant; anything missing goes through the normal pipeline |
 | `reconcile_daily` | 1 hour after each outlet's business day cut-off | Compare yesterday's ledger with the provider report; create missing payments (no announcement), flag mismatches |
 | `sync_settlements` | every hour | Pull settlement status for the portal's settlement view |
 | `sync_onboarding` | every 30 min + webhook | Refresh KYC status for submissions under review |
-| `send_daily_recap` | outlet closing time | Build recap, send by WhatsApp template |
+| `send_daily_recap` | outlet business day cut-off | Build recap; show in the portal and send a push notification to the owner |
 | `billing_cycle` | daily | Issue invoices, send reminders, end trials, apply grace period rules |
 | `device_health_scan` | every minute | Devices with no heartbeat for 3 min during opening hours: alert owner |
 
 Delivery is **at least once** everywhere; every consumer is idempotent.
 
-### 3.4 MQTT broker (EMQX)
+### 3.4 `push`: WebSocket gateway
 
-- MQTT 5 over TLS (port 8883) for devices. WebSocket listener stays off in P1.
-- **Auth:** device connects with `username = device_id`, `password = device access JWT`. EMQX verifies the JWT with our public key (JWKS). Revoking a device = refusing its next token refresh + EMQX kick via its HTTP API.
-- **ACL:** a device can subscribe only to `bp/v1/d/{device_id}/#` and publish only to `bp/v1/d/{device_id}/up/#`.
-- **Sessions:** persistent session (`clean_start=false`, session expiry 24 h), QoS 1, so messages queued while a phone was offline arrive on reconnect.
-- **Keepalive:** 60 s. Short enough to notice dead connections, long enough for battery.
-- `worker` publishes through EMQX's HTTP publish API or a long-lived MQTT client connection with a service account.
-- Device presence: EMQX connect/disconnect events go to a webhook on `api` (internal route) and update `device.online`.
+Decided 2026-12-19: our own gateway instead of an MQTT broker. Deliveries, ACKs and resends already live in Postgres, so a broker would only add one more system to run.
 
-Topics:
-
-| Topic | Direction | Payload |
-|---|---|---|
-| `bp/v1/d/{device_id}/payment` | server → device | Payment announcement |
-| `bp/v1/d/{device_id}/order` | server → device | Order or kitchen ticket event (Pro) |
-| `bp/v1/d/{device_id}/config` | server → device | Settings, entitlements, menu version changed |
-| `bp/v1/d/{device_id}/up/ack` | device → server | ACK for a delivery |
-| `bp/v1/d/{device_id}/up/health` | device → server | Health report every 60 s |
-
-Per-device topics (not per-outlet) let the server know exactly which device acked, and send different content per device mode.
+- **Endpoint:** `GET /v1/ws` over TLS, with `Authorization: Bearer <device access JWT>`. One live connection per device; a new one closes the old.
+- **Server → device:** `{"type":"hello",...}` on connect, then `{"type":"delivery","delivery":{...}}` per announcement or order event.
+- **Device → server:** `{"type":"ack","delivery_id":"..."}` and `{"type":"health","report":{...}}` every 60 s.
+- **Keepalive:** WebSocket ping every 25 s.
+- **Fan-out:** workers insert `push.delivery` rows and `NOTIFY push_delivery '<delivery_id> <device_id>'`. Every `push` process listens; the one holding that device's connection writes it. Several `push` servers therefore work without changes.
+- **Catch-up:** on connect, and after the gateway reconnects to Postgres, every open delivery of the last 24 h is re-sent. The device dedupes on `payment_id`.
+- **Resends:** `push.check_ack` re-notifies after the ACK timeout, up to `BARRAPOS_MAX_RESENDS`, then marks the delivery `failed` (device unhealthy, owner alert).
+- **Revocation:** a revoked device fails authentication on its next connect or token refresh.
+- **Scale path:** replace `LISTEN/NOTIFY` with Redis or NATS pub/sub behind the `push.Broker` interface when Postgres becomes the bottleneck.
 
 ### 3.5 Push fallback (FCM)
 
-- High-priority **data** message, sent in parallel with MQTT for every announcement.
-- The app treats FCM as a wake-up: if the MQTT message with the same `delivery_id` already played, it drops the FCM one.
+- High-priority **data** message, sent in parallel with the WebSocket delivery.
+- The app treats FCM as a wake-up: it reconnects the WebSocket and receives the delivery through catch-up. A `payment_id` already played is never played again.
 - FCM matters most when the OS has frozen the app's process; the foreground service is the primary defence.
 
 ---
@@ -253,7 +223,7 @@ worker: process_webhook
    ├─ upsert payment (unique provider_tx_id), source = static
    ├─ ledger_entry: method = qris_static, staff = null, order = null
    └─ enqueue deliver_announcement
-worker: deliver_announcement ──MQTT + FCM──▶ cashier-mode devices of the outlet (or of the QR's announce outlets)
+worker: push.announce_payment ──WebSocket + FCM──▶ cashier-mode devices of the outlet (or of the QR's announce outlets)
 device: dedupe by payment_id ─▶ speak "Pembayaran diterima, ..." ─▶ ACK
 ```
 
@@ -300,9 +270,9 @@ No device API can create, edit, annotate or attach a static payment. The ledger 
 
 1. Owner opens "Tambah perangkat" in the portal. `api` creates a pairing code (8 characters, 10 min TTL, single use) shown as text and QR.
 2. App sends the code with device info. `api` returns a **device refresh token** (long-lived, stored in Android Keystore) and the outlet binding.
-3. App exchanges the refresh token for a 15-min **device access JWT** (used for HTTP and MQTT).
+3. App exchanges the refresh token for a 15-min **device access JWT** (used for HTTP and the WebSocket).
 4. Staff enter a PIN. `api` verifies (argon2id hash), opens a staff session bound to that device. 5 wrong PINs lock the PIN on that device for 5 min; repeated locks alert the owner.
-5. Owner revokes a device in the portal: refresh token rejected, EMQX session kicked, device shows "Perangkat dicabut".
+5. Owner revokes a device in the portal: refresh token rejected, WebSocket refused on the next connect, device shows "Perangkat dicabut".
 
 ### 5.7 Announcement on the device
 
@@ -455,7 +425,7 @@ Portal roles and scope are stored in `membership(user_id, business_id, role, sco
 
 - `staff` belongs to the business; `staff_outlet` lists where they may work. The PIN is unique per business, so the same PIN works at each assigned outlet.
 - The PIN check on a device also checks that the staff member is assigned to the device's outlet.
-- A device belongs to exactly one outlet (unchanged). The MQTT topics stay per device.
+- A device belongs to exactly one outlet (unchanged). Deliveries stay per device.
 - A shift belongs to one outlet and one device. Cash counts are per outlet.
 
 ### 8.5 Menu, price and tax resolution
@@ -501,7 +471,7 @@ outlet_item.price  (if set)
 
 | Area | Control |
 |---|---|
-| Owner auth | Phone OTP (WhatsApp first, SMS fallback), rate-limited; HTTP-only session cookie; optional 2FA later |
+| Owner auth | Phone OTP by SMS (provider to choose), rate-limited; HTTP-only session cookie; optional 2FA later |
 | Device auth | Pairing code → refresh token in Android Keystore → 15-min JWT. Revocable. |
 | Staff auth | PIN (argon2id), lockout per device, audit of every login |
 | Webhooks | Signature or token check per provider; secrets in the secret manager; optional source IP allowlist |
@@ -527,7 +497,7 @@ outlet_item.price  (if set)
 **Signals and alerts**
 - Metrics (OpenTelemetry → Prometheus/Grafana or a managed equivalent): webhook rate per provider, signature failures, job queue lag, delivery latency histogram, unacked deliveries, devices online per outlet, reconciliation mismatches.
 - **Canary outlet:** an internal outlet with a test device in the office. A synthetic signed webhook is sent every 5 min through `ingress`; an alert fires if the device does not ACK within 15 s.
-- Alerts that page on-call: ingress 5xx, job queue lag > 30 s, canary failure, delivery ack rate drop, EMQX connection drop > 20% in 5 min.
+- Alerts that page on-call: ingress 5xx, job queue lag > 30 s, canary failure, delivery ack rate drop, connected devices drop > 20% in 5 min.
 - Structured logs with `business_id`, `outlet_id`, `payment_id`, `delivery_id` on every line, so support can trace one payment end to end in the ops console.
 
 **Failure modes**
@@ -537,39 +507,54 @@ outlet_item.price  (if set)
 | Aggregator webhook delayed or lost | Late or no announcement | Provider retries; `poll_recent_payments` every 2 min; daily reconciliation |
 | `api` deploy or crash | App and portal errors for seconds | Ingress unaffected; worker drains queue after recovery |
 | Postgres down | Everything stops; ingress returns 5xx | Managed Postgres with HA failover; provider retries cover the gap |
-| EMQX down | No MQTT push | FCM still delivers; app polls `GET /v1/app/payments?since=` when MQTT is down > 30 s |
+| `push` down | No WebSocket delivery | FCM wakes the app; on reconnect, catch-up re-sends every open delivery; app polls `GET /v1/app/payments?since=` when the socket is down > 30 s |
 | Phone process killed by OEM | Silent device | Foreground service, setup wizard per OEM, FCM wake-up, owner alert after 3 min without heartbeat |
-| Printer disconnected | No paper receipt | Local queue, WhatsApp receipt option, never blocks payment |
+| Printer disconnected | No paper receipt | Local queue, digital receipt link, never blocks payment |
 
 ---
 
 ## 11. Infrastructure and delivery
 
-| Item | Proposal |
-|---|---|
-| Region | Jakarta (AWS `ap-southeast-3` or GCP `asia-southeast2`), for latency to Indonesian phones and aggregators |
-| Compute | Containers on a managed service (ECS Fargate / Cloud Run style). No Kubernetes in P1. |
-| Database | Managed Postgres 16 with HA, PITR backups, read replica later for reports |
-| MQTT | EMQX Cloud (managed) in P0/P1; self-host if cost requires |
-| Files | S3 private bucket, same region |
-| Secrets | Cloud secret manager; no secrets in env files in the repo |
-| CI/CD | GitHub Actions: test, build images, run `migrate`, rolling deploy. `ingress` deploys only when its code changes. |
-| Mobile release | Play Console internal → closed → production tracks; minimum version enforced via `config`; in-app updates |
-| Environments | `dev` (provider sandbox), `staging` (sandbox, canary device), `prod` |
+Decided 2026-12-19: cheapest setup that is still stable. About US$28 per month; about $0 while AWS Activate credits last.
 
-### Repository layout (proposal)
+| Item | Decision | Cost per month |
+|---|---|---|
+| Region | AWS Singapore (`ap-southeast-1`). Cheaper than Jakarta, already used; 20–40 ms to Indonesian phones. | n/a |
+| App server | Lightsail 2 GB, running `ingress`, `api`, `push`, `worker` as systemd services (Docker image), behind Caddy (TLS) | $12 |
+| Database | Lightsail managed Postgres 16, 1 GB, same region, private connection. Backups with point-in-time restore included. | $15 |
+| Job queue | River, inside Postgres | $0 |
+| Push | Own WebSocket gateway + FCM | $0 |
+| Files and extra backups | S3 private bucket, same region | ~$1 |
+| Web | Static `portal` and `menu` on Cloudflare Pages; DNS, TLS, CDN on Cloudflare free | $0 |
+| Monitoring | Sentry, Grafana Cloud and Better Stack free plans (errors, metrics, canary and cron checks) | $0 |
+| Messaging | No WhatsApp Business API. Recaps in the portal plus push notifications. | $0 |
+| Secrets | Environment file readable only by the service user on the server; later AWS SSM Parameter Store | $0 |
+| CI/CD | GitHub Actions: vet, build, tests (unit, architecture rules, end-to-end with Postgres), image build. Deploy: run `migrate`, then restart only the roles that changed. | $0 |
+| Mobile release | Play Console internal, closed, production tracks; minimum version through `config`; in-app updates | $25 once |
+| Environments | `dev` (local, `barrapos all`), `staging` (Lightsail $5 plan, sandbox provider, canary device), `prod` | +$5 |
+
+**Upgrade triggers**
+
+| Signal | Upgrade |
+|---|---|
+| ~100 paying outlets, or the first outage that matters | Database high-availability plan (~$30); second small server for `ingress` and `push` |
+| ~1–3k outlets | Load balancer and 2+ servers for `api`/`worker`; RDS with a read replica for reports; Redis or NATS broker for `push` |
+| ~5k+ outlets or several teams | Extract the busiest module (likely `push`, then `ingress`, then reports) as its own service (section 14) |
+
+### Repository layout
 
 ```
 barrapos/
-  backend/            Go module
-    cmd/ingress  cmd/api  cmd/worker  cmd/migrate
-    internal/<module>/   (identity, tenant, device, payments, ledger, ...)
-    internal/provider/<aggregator>/
-    migrations/
-  app/                Expo app + android/ native Kotlin module
-  web/
-    portal/           Next.js owner portal + ops console
-    menu/             Next.js public web menu + receipts
+  backend/                    Go module, one binary
+    cmd/barrapos/             roles: ingress, api, push, worker, migrate, all; dev tools
+    internal/platform/        config, logx, httpx, requestid, db, migrate (+ sql/), queue, ids
+    internal/contracts/       events exchanged between modules
+    internal/<module>/        tenant, device, payments, push, ... (one schema each)
+    internal/app/             wiring and adapters between modules
+    internal/archtest/        module rules enforced in CI
+    internal/e2e/             end-to-end pipeline test
+  app/                        mobile app + native Kotlin module
+  web/portal  web/menu        Next.js static exports
   docs/
 ```
 
@@ -579,7 +564,7 @@ barrapos/
 
 | Phase | Backend | App | Web |
 |---|---|---|---|
-| P0 | `ingress`, `worker` (process, deliver, check_ack), provider adapter (sandbox), canary | Foreground service, MQTT, audio, health, pairing | none (seed data) |
+| P0 | `ingress`, `worker` (process, announce, check_ack), `push` gateway, sandbox provider, ops endpoints, canary | Foreground service, WebSocket, audio, health, pairing | none (ops API) |
 | P1 Basic | `api` modules: identity, tenant (outlets, groups, settlement mode), device, staff, onboarding, payments, ledger, reports, billing; scoped access; recon jobs; recaps | Keypad, dynamic QRIS, feed, shift, settings (Basic) | Portal: dashboard, transactions, settlement, staff, devices, billing |
 | P2 Pro kasir | catalog, orders, receipts | Cart, checkout, receipt, printer, settings (Pro) | Portal: menu editor, product reports |
 | P3 Pro ordering | public API, table tokens, e-wallet charge, kitchen tickets | Orders tab, kitchen mode | `menu` app: table menu, pay, status, receipt |
@@ -588,9 +573,9 @@ barrapos/
 
 ## 13. Decisions needed in review
 
-1. **Job queue:** Postgres-backed (River) instead of a separate broker (NATS/Redis). Proposed: River.
-2. **MQTT:** EMQX Cloud managed, or self-hosted EMQX / Mosquitto. Proposed: EMQX Cloud for P0/P1.
-3. **Cloud and region:** AWS Jakarta or GCP Jakarta. Sigma already uses AWS S3 Singapore; reuse of accounts and tooling favours AWS.
+1. ~~Job queue~~ Decided 2026-12-19: River on Postgres.
+2. ~~MQTT~~ Decided 2026-12-19: no broker; own WebSocket gateway (section 3.4).
+3. ~~Cloud and region~~ Decided 2026-12-19: AWS Singapore, Lightsail server + Lightsail managed Postgres (section 11).
 4. **Late payment rule:** play a chime instead of speech when `paid_at` is older than 2 minutes. Is 2 minutes right?
 5. **Pay-at-cashier orders:** to the kitchen at once, or only after payment? Proposed: outlet setting, default "after payment".
 6. **Offline Pro cart:** allow cash orders offline in P2, or require a connection? Proposed: allow, with temporary receipt numbers.
@@ -600,3 +585,42 @@ barrapos/
 10. ~~Business day cut-off~~ Decided 2026-12-19: cut-off time per outlet, in the outlet's time zone.
 11. ~~Own-account outlet visibility~~ Decided 2026-12-19: owner sees sales per outlet; setting per outlet, default on.
 12. ~~Static QRIS scope~~ Decided 2026-12-19: per outlet or per business, chosen per QR.
+13. **Mobile framework:** Expo (React Native) like `sigma-mobile`, or Flutter. Either way the foreground service, audio and Bluetooth printing are a native Kotlin module.
+
+---
+
+## 14. Module and scaling rules
+
+Decided 2026-12-19. These keep the monolith easy to split later. Rules 1–2 are enforced by `internal/archtest` in CI.
+
+1. Modules never import each other. They talk through small interfaces, connected in `internal/app`. A later service split replaces an adapter with an HTTP/gRPC client.
+2. Each module owns one Postgres schema (`tenant`, `device`, `payments`, `push`, ...). No SQL on another module's schema; no foreign keys across schemas.
+3. Effects across modules are events (`internal/contracts`), published inside the publisher's transaction and turned into River jobs by subscribers. Payloads carry all data the subscriber needs. The same payloads can later move to NATS, SQS or Kafka.
+4. Reports read their own summary tables, fed by events, never other modules' raw tables.
+5. Processes are stateless: files in S3, sessions in the database or a JWT, config from environment variables.
+6. `push` reaches devices through the `push.Broker` interface.
+7. Every write is idempotent: a unique provider ID, a `client_request_id`, or a unique delivery key.
+8. Each surface has its own hostname from day one (`hooks.`, `api.`, `push.`, `menu.`), and the app reads its endpoints from remote `config`.
+9. Ship one Docker image for every role.
+
+---
+
+## 15. Logging and request IDs
+
+Every operation carries an `X-Request-Id` from start to end.
+
+- **HTTP:** middleware reads `X-Request-Id`; if missing or invalid (more than 128 characters, or characters other than letters, digits and `-_.:`), it creates `req_<ULID>`. The ID goes on the request context, every log line, the response header, and every error body (`{"error":{...},"request_id":"..."}`).
+- **Jobs:** every job's arguments embed `queue.Meta{request_id}`. Workers log with the request ID of the HTTP request (usually the aggregator webhook) that started the chain.
+- **Deliveries:** `push.delivery.request_id` and the delivery payload carry the same ID, so the device can log it and the "sent" and "acknowledged" log lines match the webhook.
+- **Outbound calls:** `httpx.Transport` adds `X-Request-Id` to calls to the aggregator and other services.
+- **Log format:** JSON lines (zerolog) with `service`, `request_id`, and where known `business_id`, `outlet_id`, `device_id`, `payment_id`, `delivery_id`, `job_kind`, `job_id`.
+
+One search on a request ID shows a payment from webhook to ACK:
+
+```
+ingress  webhook accepted        request_id=req_01MA5B...
+worker   payment confirmed       request_id=req_01MA5B...  job_kind=payments.process_webhook
+worker   announcement queued     request_id=req_01MA5B...  job_kind=push.announce_payment
+push     delivery sent           request_id=req_01MA5B...  delivery_id=dlv_...
+push     delivery acknowledged   request_id=req_01MA5B...  ack_latency_ms=...
+```

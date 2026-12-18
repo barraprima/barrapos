@@ -1,0 +1,145 @@
+package payments
+
+import (
+	"context"
+	"fmt"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/riverqueue/river"
+
+	"github.com/barraprima/barrapos/backend/internal/contracts"
+	"github.com/barraprima/barrapos/backend/internal/platform/db"
+	"github.com/barraprima/barrapos/backend/internal/platform/ids"
+	"github.com/barraprima/barrapos/backend/internal/platform/logx"
+	"github.com/barraprima/barrapos/backend/internal/platform/queue"
+)
+
+// ProcessWebhookArgs is the job ingress enqueues for each new webhook.
+type ProcessWebhookArgs struct {
+	EventID string `json:"event_id"`
+	queue.Meta
+}
+
+func (ProcessWebhookArgs) Kind() string { return "payments.process_webhook" }
+
+// ProcessWebhookWorker turns a stored webhook into a payment and
+// publishes PaymentConfirmed, all in one transaction.
+type ProcessWebhookWorker struct {
+	river.WorkerDefaults[ProcessWebhookArgs]
+	pool      *pgxpool.Pool
+	providers Registry
+	onPaid    contracts.PaymentConfirmedHandler
+}
+
+func NewProcessWebhookWorker(pool *pgxpool.Pool, providers Registry, onPaid contracts.PaymentConfirmedHandler) *ProcessWebhookWorker {
+	return &ProcessWebhookWorker{pool: pool, providers: providers, onPaid: onPaid}
+}
+
+func (w *ProcessWebhookWorker) Work(ctx context.Context, job *river.Job[ProcessWebhookArgs]) error {
+	ctx = queue.JobContext(ctx, job.Args.Meta, job.ID, job.Kind)
+	ctx = logx.With(ctx, map[string]string{"webhook_event_id": job.Args.EventID})
+
+	return db.InTx(ctx, w.pool, func(tx pgx.Tx) error {
+		var (
+			provider string
+			body     []byte
+			done     bool
+		)
+		err := tx.QueryRow(ctx, `
+			select provider, body, processed_at is not null
+			from payments.webhook_event where id = $1 for update`, job.Args.EventID).
+			Scan(&provider, &body, &done)
+		if err != nil {
+			return fmt.Errorf("load event: %w", err)
+		}
+		if done {
+			return nil
+		}
+		p, ok := w.providers[provider]
+		if !ok {
+			return w.fail(ctx, tx, job.Args.EventID, "unknown_provider")
+		}
+		ev, err := p.ParseWebhook(body)
+		if err != nil {
+			return w.fail(ctx, tx, job.Args.EventID, "parse: "+err.Error())
+		}
+
+		switch ev.Kind {
+		case KindPaymentPaid:
+			if err := w.recordPaid(ctx, tx, provider, job.Args.EventID, ev.Payment); err != nil {
+				return err
+			}
+		default:
+			logx.Ctx(ctx).Info().Str("kind", ev.Kind).Msg("webhook kind ignored")
+		}
+		// fail() may already have closed the event with an error; keep it.
+		_, err = tx.Exec(ctx, `update payments.webhook_event set processed_at = now() where id = $1 and processed_at is null`, job.Args.EventID)
+		return err
+	})
+}
+
+func (w *ProcessWebhookWorker) recordPaid(ctx context.Context, tx pgx.Tx, provider, eventID string, pp *PaidPayment) error {
+	if pp.QRRef == "" {
+		// Dynamic QRIS and e-wallet (payment intents) arrive with P1.
+		return w.fail(ctx, tx, eventID, "dynamic payments not supported yet")
+	}
+	var (
+		qrID, businessID, scope string
+		outletID                *string
+		announce                []string
+	)
+	err := tx.QueryRow(ctx, `
+		select id, business_id, scope, outlet_id, announce_outlet_ids
+		from payments.static_qr where provider = $1 and provider_qr_ref = $2`, provider, pp.QRRef).
+		Scan(&qrID, &businessID, &scope, &outletID, &announce)
+	if db.IsNoRows(err) {
+		// Never dropped: stays in webhook_event with an error for ops.
+		logx.Ctx(ctx).Error().Str("qr_ref", pp.QRRef).Msg("payment for unknown static QR")
+		return w.fail(ctx, tx, eventID, "unknown_qr_ref")
+	}
+	if err != nil {
+		return err
+	}
+
+	ev := contracts.PaymentConfirmed{
+		PaymentID: ids.New("pay"), BusinessID: businessID, Source: "qris_static",
+		Amount: pp.Amount, Issuer: pp.Issuer, PaidAt: pp.PaidAt.UTC(),
+	}
+	if scope == "outlet" && outletID != nil {
+		ev.OutletID = *outletID
+		ev.AnnounceOutletIDs = []string{*outletID}
+	} else {
+		ev.AnnounceOutletIDs = announce
+	}
+
+	var inserted string
+	err = tx.QueryRow(ctx, `
+		insert into payments.payment
+			(id, business_id, outlet_id, provider, provider_tx_id, source, amount, issuer, paid_at, static_qr_id, webhook_event_id)
+		values ($1, $2, nullif($3, ''), $4, $5, $6, $7, nullif($8, ''), $9, $10, $11)
+		on conflict (provider, provider_tx_id) do nothing
+		returning id`,
+		ev.PaymentID, ev.BusinessID, ev.OutletID, provider, pp.ProviderTxID, ev.Source,
+		ev.Amount, ev.Issuer, ev.PaidAt, qrID, eventID).Scan(&inserted)
+	if db.IsNoRows(err) {
+		// Same transaction reported again under a new event id.
+		logx.Ctx(ctx).Info().Str("provider_tx_id", pp.ProviderTxID).Msg("payment already recorded")
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("insert payment: %w", err)
+	}
+	logx.Ctx(ctx).Info().
+		Str("payment_id", ev.PaymentID).Str("business_id", ev.BusinessID).Str("outlet_id", ev.OutletID).
+		Int64("amount", ev.Amount).Msg("payment confirmed")
+	if w.onPaid == nil {
+		return nil
+	}
+	return w.onPaid(ctx, tx, ev)
+}
+
+func (w *ProcessWebhookWorker) fail(ctx context.Context, tx pgx.Tx, eventID, reason string) error {
+	_, err := tx.Exec(ctx, `update payments.webhook_event set processed_at = now(), error = $2 where id = $1`, eventID, reason)
+	return err
+}
