@@ -169,7 +169,7 @@ Runs jobs from the Postgres job queue (proposal: [River](https://riverqueue.com)
 | `deliver_order_event` | order state change | Push to kitchen and cashier devices; trigger auto-print rules |
 | `expire_intents` | every minute | Mark dynamic QRIS intents past expiry as `expired` |
 | `poll_recent_payments` | every 2 min during opening hours | Webhook gap detector: list the provider's last 15 min of payments per sub-merchant; anything missing goes through the normal pipeline |
-| `reconcile_daily` | 03:00 outlet time | Compare yesterday's ledger with the provider report; create missing payments (no announcement), flag mismatches |
+| `reconcile_daily` | 1 hour after each outlet's business day cut-off | Compare yesterday's ledger with the provider report; create missing payments (no announcement), flag mismatches |
 | `sync_settlements` | every hour | Pull settlement status for the portal's settlement view |
 | `sync_onboarding` | every 30 min + webhook | Refresh KYC status for submissions under review |
 | `send_daily_recap` | outlet closing time | Build recap, send by WhatsApp template |
@@ -248,12 +248,12 @@ type Provider interface {
 Customer app ──scan standee──▶ QRIS network ──▶ Aggregator
 Aggregator ──webhook──▶ ingress ──store+enqueue──▶ Postgres
 worker: process_webhook
-   ├─ resolve outlet via static_qr
+   ├─ resolve scope via static_qr (outlet, or business with outlet = null)
    ├─ (optional) GetPayment to confirm paid
    ├─ upsert payment (unique provider_tx_id), source = static
    ├─ ledger_entry: method = qris_static, staff = null, order = null
    └─ enqueue deliver_announcement
-worker: deliver_announcement ──MQTT + FCM──▶ every cashier-mode device of the outlet
+worker: deliver_announcement ──MQTT + FCM──▶ cashier-mode devices of the outlet (or of the QR's announce outlets)
 device: dedupe by payment_id ─▶ speak "Pembayaran diterima, ..." ─▶ ACK
 ```
 
@@ -360,7 +360,7 @@ All IDs are ULIDs with a type prefix. Money is `bigint` rupiah. Times are `times
 
 | Area | Tables |
 |---|---|
-| Tenant | `business`, `outlet_group`, `outlet` (group, time zone, settlement mode, `provider_merchant_id`), `outlet_table`, `user`, `membership` (role + outlet scope) |
+| Tenant | `business`, `outlet_group`, `outlet` (group, time zone, business day cut-off, settlement mode, `provider_merchant_id`, owner visibility), `outlet_table`, `user`, `membership` (role + outlet scope) |
 | Device | `device`, `device_pairing`, `device_credential`, `device_health` (latest), `device_setting` |
 | Staff | `staff` (per business), `staff_outlet` (assignments), `staff_session`, `shift` (per outlet), `cash_count` |
 | Onboarding | `kyc_application`, `kyc_document`, `provider_merchant` (one for the business, plus one per own-account outlet) |
@@ -425,12 +425,14 @@ business (owner, billing, master menu, staff pool)
 | Sub-merchant | The business's `provider_merchant` | The outlet's own `provider_merchant` |
 | KYC to add the outlet | Outlet data only (address, photos), if the aggregator asks | Full KYC/KYB for that entity |
 | Bank account | Business account | Outlet's own account |
-| Static QRIS | One per outlet, under the business merchant | One per outlet, under its own merchant |
+| Static QRIS | Per outlet, or one per business shared by several outlets | Per outlet, under its own merchant |
 | Reconciliation and settlement view | Per business merchant, split by outlet | Per outlet merchant |
 
 - `outlet.provider_merchant_id` decides routing. `payments` reads it when creating a dynamic QR or e-wallet charge, so the money always goes to the right account.
-- Static QR resolution stays `static_qr(provider, provider_qr_ref) → outlet_id`. It works for both modes.
-- If the aggregator cannot issue a static QR per outlet under one merchant (PRD open question 10), central mode falls back to one sub-account per outlet that settles to the same bank account. The data model does not change; only onboarding does.
+- Static QR resolution: `static_qr(provider, provider_qr_ref, scope, outlet_id?, announce_outlet_ids[])`.
+  - `scope = outlet`: the payment gets that `outlet_id` and is announced on that outlet's cashier devices.
+  - `scope = business`: the payment is stored with `outlet_id = null`, announced on the devices of `announce_outlet_ids`, and reported on its own line "QRIS bisnis (tanpa outlet)". It is never added to an outlet's total or shift. Own-account outlets cannot use a business QR, because their money goes to a different account.
+- If the aggregator cannot issue a static QR per outlet under one merchant (PRD open question 10), the owner chooses: one sub-account per outlet that settles to the same bank account, or one business-scope QR. The data model does not change.
 - `reconcile_daily` and `sync_settlements` loop over `provider_merchant`, not over the business.
 
 ### 8.3 Access control
@@ -447,7 +449,7 @@ Portal roles and scope are stored in `membership(user_id, business_id, role, sco
 - At login, `api` resolves the scope to a set of `outlet_id`s and puts it in the request context. Every repository query that reads outlet data adds `outlet_id = ANY($allowed)`.
 - A user can hold memberships in several businesses (for example a consultant or a franchisee who is also a manager elsewhere). The portal has a business switcher.
 - Tests: for each endpoint, a test that a scoped user cannot read or change another outlet's data.
-- Own-account outlets: the business owner keeps full read access (sales, settlement status) because the outlet runs under their brand. The outlet's own manager is scoped to that outlet.
+- Own-account outlets: the business owner can read sales and settlement status, always per outlet, never merged with central settlement. Controlled by `outlet.owner_visibility` (default on). The outlet's own manager is scoped to that outlet.
 
 ### 8.4 Staff, devices and shifts
 
@@ -474,7 +476,7 @@ outlet_item.price  (if set)
 ### 8.6 Reporting across outlets
 
 - Every portal endpoint takes an outlet filter: `all`, `group:{id}` or `outlet:{id}`, intersected with the user's scope.
-- Business day per outlet: each outlet's day runs from midnight in its own time zone (or a custom cut-off, for outlets that close after midnight). Consolidated "today" sums each outlet's own business day.
+- Business day per outlet: `outlet.business_day_cutoff` (time, default 00:00) read in `outlet.time_zone`. A payment at 01:30 in an outlet with a 04:00 cut-off belongs to the previous business day. Recaps, `reconcile_daily` and summaries use it. Consolidated "today" sums each outlet's own business day. Business-scope static payments use the business's default time zone and cut-off.
 - Pre-aggregated table `outlet_daily_summary` (outlet, business day, method, gross, count, fees) is updated by `worker` after each payment and corrected by `reconcile_daily`. Dashboards for 10+ outlets read from it, not from raw ledger rows.
 - Outlet comparison: totals, QRIS vs cash share, average ticket, cash variance, silent-device minutes.
 
@@ -595,5 +597,6 @@ barrapos/
 7. **Tenant isolation:** add Postgres RLS on top of repository checks in P1, or later?
 8. **Status confirmation:** call the provider's GET API before announcing (safer, adds ~300–800 ms) or trust the verified webhook? Proposed: trust verified webhooks; confirm only for providers without signatures.
 9. **Portal and menu:** two Next.js apps as above, or one app with two domains?
-10. **Business day cut-off:** midnight per outlet, or a custom cut-off (for example 04:00) for outlets that close late? Proposed: midnight by default, custom cut-off per outlet.
-11. **Own-account outlets:** does the business owner always see their sales? Proposed: yes, because they run under the owner's brand. A fully separate franchise would be its own business instead.
+10. ~~Business day cut-off~~ Decided 2026-12-19: cut-off time per outlet, in the outlet's time zone.
+11. ~~Own-account outlet visibility~~ Decided 2026-12-19: owner sees sales per outlet; setting per outlet, default on.
+12. ~~Static QRIS scope~~ Decided 2026-12-19: per outlet or per business, chosen per QR.

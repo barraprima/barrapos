@@ -155,7 +155,9 @@ Structure and settlement:
 - **FR-25** Each outlet chooses a **settlement mode**:
   - **Central:** the outlet settles to the business's bank account, under the business's sub-merchant. Adding the outlet needs no new KYC, only the outlet data that the aggregator asks for.
   - **Own account:** the outlet has its own sub-merchant, own KYC and own bank account. Use this for franchise or partner outlets, or outlets owned by a different legal entity.
-- **FR-26** Every outlet has its **own static QRIS**, in both modes. This is how a static payment is attributed to a branch without any cashier action.
+- **FR-26** Static QRIS can be issued **per outlet** or **per business**, chosen when the QR is created.
+  - **Per outlet** (recommended): the payment is attributed to that outlet automatically, with no cashier action, and is announced only on that outlet's devices.
+  - **Per business:** one QR is printed at several outlets. The system cannot tell which outlet was paid. The payment is announced on the devices of the outlets the owner selects for that QR, and is reported on a separate line, "QRIS bisnis (tanpa outlet)", not in any outlet's total. The portal warns the owner that branch attribution is lost.
 
 People and access:
 - **FR-27** Portal roles: **Owner** (everything), **Admin** (everything except billing and ownership), **Area manager** (the outlets in their groups), **Outlet manager** (their outlets only). Every list, report and export is filtered to the outlets the user may see.
@@ -169,9 +171,9 @@ Menu, tax and receipts (Pro):
 
 Reporting and billing:
 - **FR-33** The portal has an outlet filter on every page: all outlets, one group, or one outlet. Reports show each outlet, each group, and the total, and compare outlets side by side.
-- **FR-34** "Today" is the business day of each outlet in its own time zone (WIB, WITA or WIT). Consolidated totals add up each outlet's own business day.
+- **FR-34** Each outlet has a **business day cut-off time** (for example 00:00, or 04:00 for an outlet open past midnight), read in the outlet's own time zone (WIB, WITA or WIT). "Today", daily recaps and reconciliation use that business day. Consolidated totals add up each outlet's own business day.
 - **FR-35** The package is chosen per outlet, so a business can run Pro at some outlets and Basic at others. By default the business receives **one invoice** that lists every outlet. An own-account outlet can be billed separately to its own contact.
-- **FR-36** For own-account outlets, the business owner sees sales and settlement status. The outlet's own manager sees only that outlet. BarraPOS reports sales for royalty purposes but does not calculate or collect royalties.
+- **FR-36** For own-account outlets, the business owner sees sales and settlement status, always reported **per outlet** and never merged into the central outlets' settlement. Owner visibility is a setting per outlet (default on). The outlet's own manager sees only that outlet. BarraPOS reports sales for royalty purposes but does not calculate or collect royalties.
 
 ## 9. Money flow
 
@@ -377,5 +379,4 @@ These are the problems that will hit once real merchants are live. Most are not 
 7. Brand name: keep "BarraPOS" or choose a consumer-facing name?
 8. Does the aggregator support a static QRIS per outlet **with a payment webhook**? Static mode in Basic depends on it.
 9. Pro price point: Rp 149.000 against what pilot merchants pay for their current POS.
-10. Under one sub-merchant, can the aggregator issue a static QRIS **per outlet** that settles to the same bank account (FR-25, central mode)? If it cannot, every outlet needs its own sub-account.
-11. Do owners with several outlets want a volume discount (for example from the 5th outlet)?
+10. Under one sub-merchant, can the aggregator issue a static QRIS **per outlet** that settles to the same bank account (FR-25, central mode)? If it cannot, the choice is one sub-account per outlet, or a per-business static QR (FR-26).
