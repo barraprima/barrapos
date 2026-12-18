@@ -61,18 +61,24 @@ make test        # unit, architecture rules, end-to-end pipeline against Postgre
 | Method | Path | Auth |
 |---|---|---|
 | POST | `/hooks/{provider}/payment` | Provider signature |
-| POST | `/v1/ops/businesses` | Admin token |
-| POST | `/v1/ops/businesses/{id}/outlets` | Admin token |
-| POST | `/v1/ops/businesses/{id}/static-qrs` | Admin token |
-| POST | `/v1/ops/outlets/{id}/pairing-codes` | Admin token |
-| POST | `/v1/app/pair` | Pairing code |
-| POST | `/v1/app/token` | Device refresh token |
+| POST | `/v1/auth/otp`, `/v1/auth/verify`, `/v1/auth/logout` | none / session |
+| GET | `/v1/portal/me` | Session (cookie `bp_session` or Bearer) |
+| POST | `/v1/portal/businesses` | Session; creator becomes owner |
+| GET | `/v1/portal/businesses/{id}` and `/outlets`, `/groups`, `/members`, `/devices`, `/staff`, `/shifts`, `/transactions`, `/summary` | Session + role scope |
+| POST | `/v1/portal/businesses/{id}/outlets`, `/groups`, `/members`, `/static-qrs`, `/staff`, `/outlets/{id}/pairing-codes`, `/devices/{id}/revoke` | Session + role scope |
+| PUT | `/v1/portal/businesses/{id}/outlets/{id}/group` | Owner or admin |
+| POST | `/v1/app/pair`, `/v1/app/token` | Pairing code / refresh token |
+| GET | `/v1/app/staff`, `/v1/app/feed`, `/v1/app/shifts/current` | Device token |
+| POST | `/v1/app/staff/sign-in` | Device token + PIN |
+| POST | `/v1/app/shifts/open`, `/shifts/close`, `/cash-sales`, `/staff/sign-out` | Device token + `X-Staff-Token` |
 | GET | `/v1/ws` | Device access token |
+| POST | `/v1/ops/...` | Admin token (internal, temporary) |
 | GET | `/healthz` | none (every role) |
+
+Scope: owner and admin see all outlets of their business; area managers see outlets in their groups; outlet managers see their outlets. Business-scope static QRIS (no outlet) is visible to owner and admin only, as `outlet_id=unassigned`.
 
 ## Next
 
 - Real aggregator adapter (after the PRD §14 evaluation), dynamic QRIS and payment intents.
-- Owner sign-up and portal auth (replaces the admin token), staff PINs and shifts, ledger.
 - Gap detector and daily reconciliation jobs; canary on staging.
 - FCM wake-up (currently logged only).

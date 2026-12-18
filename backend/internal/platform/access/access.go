@@ -107,3 +107,42 @@ func RequireOutlet(ctx context.Context, outletID string) (Scope, error) {
 	}
 	return s, nil
 }
+
+// Device is the authenticated outlet device of an app request.
+type Device struct {
+	ID         string
+	BusinessID string
+	OutletID   string
+	Mode       string
+}
+
+// Cashier is the staff member signed in with a PIN on the device.
+type Cashier struct {
+	SessionID string
+	MemberID  string
+	Name      string
+}
+
+type deviceKey struct{}
+type cashierKey struct{}
+
+func WithDevice(ctx context.Context, d Device) context.Context {
+	return context.WithValue(ctx, deviceKey{}, d)
+}
+
+func DeviceFrom(ctx context.Context) (Device, bool) {
+	d, ok := ctx.Value(deviceKey{}).(Device)
+	return d, ok
+}
+
+func WithCashier(ctx context.Context, c Cashier) context.Context {
+	return context.WithValue(ctx, cashierKey{}, c)
+}
+
+func CashierFrom(ctx context.Context) (Cashier, bool) {
+	c, ok := ctx.Value(cashierKey{}).(Cashier)
+	return c, ok
+}
+
+// ErrNoCashier means the app must sign a cashier in with a PIN first.
+var ErrNoCashier = httpx.NewError(http.StatusUnauthorized, "cashier_required", "sign in with a cashier PIN first")

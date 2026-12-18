@@ -16,12 +16,16 @@ import (
 	"github.com/barraprima/barrapos/backend/internal/contracts"
 	"github.com/barraprima/barrapos/backend/internal/device"
 	"github.com/barraprima/barrapos/backend/internal/identity"
+	"github.com/barraprima/barrapos/backend/internal/ledger"
 	"github.com/barraprima/barrapos/backend/internal/payments"
+	"github.com/barraprima/barrapos/backend/internal/platform/access"
 	"github.com/barraprima/barrapos/backend/internal/platform/config"
 	"github.com/barraprima/barrapos/backend/internal/platform/httpx"
+	"github.com/barraprima/barrapos/backend/internal/platform/logx"
 	"github.com/barraprima/barrapos/backend/internal/platform/queue"
 	"github.com/barraprima/barrapos/backend/internal/platform/requestid"
 	"github.com/barraprima/barrapos/backend/internal/push"
+	"github.com/barraprima/barrapos/backend/internal/staff"
 	"github.com/barraprima/barrapos/backend/internal/tenant"
 )
 
@@ -32,6 +36,8 @@ type App struct {
 	Queue     *queue.Client
 	Tenant    *tenant.Service
 	Identity  *identity.Service
+	Staff     *staff.Service
+	Ledger    *ledger.Service
 	Devices   *device.Service
 	Providers payments.Registry
 	StaticQRs *payments.StaticQRs
@@ -65,8 +71,16 @@ func Build(cfg config.Config, pool *pgxpool.Pool, runJobs bool, opts Options) (*
 	waker := push.LogWaker{}
 
 	workers := river.NewWorkers()
-	// payments publishes PaymentConfirmed; push subscribes (announcement).
+	a.Staff = staff.NewService(pool, a.Tenant)
+	a.Ledger = ledger.NewService(pool, a.Tenant, a.Staff)
+	a.Staff.SetCashTotals(a.Ledger)
+
+	// payments publishes PaymentConfirmed; subscribers, in the same
+	// transaction: ledger records it, push queues the announcement.
 	onPaid := func(ctx context.Context, tx pgx.Tx, e contracts.PaymentConfirmed) error {
+		if err := a.Ledger.OnPaymentConfirmed(ctx, tx, e); err != nil {
+			return err
+		}
 		return push.OnPaymentConfirmed(a.Queue)(ctx, tx, e)
 	}
 	river.AddWorker(workers, payments.NewProcessWebhookWorker(pool, a.Providers, onPaid))
@@ -100,7 +114,14 @@ func (a *App) RegisterAPI(e *echo.Echo) {
 			ExposeHeaders:    []string{requestid.Header},
 		}))
 	}
-	a.Devices.RegisterApp(e.Group("/v1/app"))
+	app := e.Group("/v1/app")
+	a.Devices.RegisterApp(app) // pair, token: no device auth yet
+	dev := app.Group("", a.deviceAuth)
+	a.Staff.RegisterDevice(dev)
+	a.Ledger.RegisterDevice(dev)
+	cashier := dev.Group("", a.Staff.CashierMiddleware)
+	a.Staff.RegisterCashier(cashier)
+	a.Ledger.RegisterCashier(cashier)
 
 	a.Identity.RegisterAuth(e.Group("/v1/auth"), identity.CookieSettings{Domain: a.Cfg.CookieDomain, Secure: a.Cfg.Env != "dev"})
 	portal := e.Group("/v1/portal", a.Identity.SessionMiddleware)
@@ -111,6 +132,8 @@ func (a *App) RegisterAPI(e *echo.Echo) {
 	a.Identity.RegisterBusiness(biz, a.Tenant)
 	a.Devices.RegisterBusiness(biz)
 	a.StaticQRs.RegisterBusiness(biz)
+	a.Staff.RegisterBusiness(biz)
+	a.Ledger.RegisterBusiness(biz)
 
 	ops := e.Group("/v1/ops", a.opsAuth)
 	a.Tenant.RegisterOps(ops)
@@ -134,6 +157,21 @@ func (a *App) health(e *echo.Echo, role string) {
 		}
 		return c.JSON(http.StatusOK, map[string]string{"status": "ok", "role": role})
 	})
+}
+
+// deviceAuth requires a device access token on app routes.
+func (a *App) deviceAuth(next echo.HandlerFunc) echo.HandlerFunc {
+	return func(c echo.Context) error {
+		ctx := c.Request().Context()
+		d, err := a.Devices.Authenticate(ctx, device.BearerToken(c.Request()))
+		if err != nil {
+			return err
+		}
+		ctx = access.WithDevice(ctx, access.Device{ID: d.ID, BusinessID: d.BusinessID, OutletID: d.OutletID, Mode: d.Mode})
+		ctx = logx.With(ctx, map[string]string{"device_id": d.ID, "outlet_id": d.OutletID})
+		c.SetRequest(c.Request().WithContext(ctx))
+		return next(c)
+	}
 }
 
 // opsAuth is a stand-in for internal staff login: a shared admin token.

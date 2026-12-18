@@ -423,8 +423,8 @@ Portal roles and scope are stored in `membership(user_id, business_id, role, sco
 
 ### 8.4 Staff, devices and shifts
 
-- `staff` belongs to the business; `staff_outlet` lists where they may work. The PIN is unique per business, so the same PIN works at each assigned outlet.
-- The PIN check on a device also checks that the staff member is assigned to the device's outlet.
+- `staff.member` belongs to the business; `staff.member_outlet` lists where they may work. On the device the cashier picks their name from the outlet's roster, then enters their PIN (4–6 digits, argon2id). PINs need not be unique.
+- The PIN check also checks that the cashier is assigned to the device's outlet. Five wrong PINs lock PIN entry on that device for 5 minutes.
 - A device belongs to exactly one outlet (unchanged). Deliveries stay per device.
 - A shift belongs to one outlet and one device. Cash counts are per outlet.
 

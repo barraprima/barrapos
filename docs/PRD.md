@@ -161,7 +161,7 @@ Structure and settlement:
 
 People and access:
 - **FR-27** Portal roles: **Owner** (everything), **Admin** (everything except billing and ownership), **Area manager** (the outlets in their groups), **Outlet manager** (their outlets only). Every list, report and export is filtered to the outlets the user may see.
-- **FR-28** Staff belong to the business and are assigned to one or more outlets. A cashier can work at any assigned outlet with the same PIN. A shift always belongs to one outlet.
+- **FR-28** Staff belong to the business and are assigned to one or more outlets. On the device, a cashier picks their name and enters their PIN; it works at any assigned outlet. A shift always belongs to one outlet.
 - **FR-29** A device is bound to one outlet. Moving a phone to another outlet means pairing it again.
 
 Menu, tax and receipts (Pro):

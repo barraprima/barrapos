@@ -159,6 +159,24 @@ func (s *Service) GetOutlet(ctx context.Context, id string) (Outlet, error) {
 	return o, err
 }
 
+// DayClock returns the time zone and business-day cut-off of an outlet, or
+// of the business when outletID is empty.
+func (s *Service) DayClock(ctx context.Context, businessID, outletID string) (string, string, error) {
+	var tz, cutoff string
+	var err error
+	if outletID != "" {
+		err = s.pool.QueryRow(ctx, `select time_zone, to_char(business_day_cutoff, 'HH24:MI') from tenant.outlet where id = $1 and business_id = $2`,
+			outletID, businessID).Scan(&tz, &cutoff)
+	} else {
+		err = s.pool.QueryRow(ctx, `select time_zone, to_char(business_day_cutoff, 'HH24:MI') from tenant.business where id = $1`,
+			businessID).Scan(&tz, &cutoff)
+	}
+	if db.IsNoRows(err) {
+		return "", "", httpx.ErrNotFound
+	}
+	return tz, cutoff, err
+}
+
 // ListOutlets returns a business's outlets. only == nil means all.
 func (s *Service) ListOutlets(ctx context.Context, businessID string, only []string) ([]Outlet, error) {
 	rows, err := s.pool.Query(ctx, `select `+outletCols+` from tenant.outlet

@@ -22,6 +22,8 @@ var modules = map[string]string{
 	"payments": "payments",
 	"push":     "push",
 	"identity": "identity",
+	"staff":    "staff",
+	"ledger":   "ledger",
 }
 
 func TestModulesDoNotImportEachOther(t *testing.T) {
@@ -43,7 +45,7 @@ func TestModulesDoNotImportEachOther(t *testing.T) {
 	}
 }
 
-var schemaRef = regexp.MustCompile(`\b(tenant|device|payments|push|identity)\.[a-z_]+\b`)
+var schemaRef = regexp.MustCompile(`\b(tenant|device|payments|push|identity|staff|ledger)\.[a-z_]+\b`)
 
 func TestSQLTouchesOnlyOwnSchema(t *testing.T) {
 	for mod, schema := range modules {
