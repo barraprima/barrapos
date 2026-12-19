@@ -9,8 +9,18 @@ import '../../ui/widgets.dart';
 
 /// Lunas: receipt preview, print, send to WhatsApp, next order.
 class ReceiptScreen extends StatefulWidget {
-  const ReceiptScreen({super.key, required this.session, required this.orderId, this.order, this.fromHistory = false});
+  const ReceiptScreen({
+    super.key,
+    required this.session,
+    required this.orderId,
+    this.order,
+    this.fromHistory = false,
+    this.clearCart = true,
+  });
   final Session session;
+
+  /// False when paying an open bill: the cart may hold another order.
+  final bool clearCart;
   final String orderId;
   final Map<String, dynamic>? order;
   final bool fromHistory;
@@ -28,7 +38,7 @@ class _ReceiptScreenState extends State<ReceiptScreen> {
   void initState() {
     super.initState();
     order = widget.order;
-    if (!widget.fromHistory) s.cart.clear();
+    if (!widget.fromHistory && widget.clearCart) s.cart.clear();
     load();
   }
 

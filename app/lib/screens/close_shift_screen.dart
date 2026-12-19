@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../core/api.dart';
 import '../core/format.dart';
 import '../core/session.dart';
 import '../ui/theme.dart';
@@ -97,10 +98,37 @@ class _CloseShiftScreenState extends State<CloseShiftScreen> {
       ),
     );
     if (ok != true) return;
+    await submit(why, force: false);
+  }
+
+  Future<void> submit(String why, {required bool force}) async {
     setState(() => busy = true);
     try {
-      await widget.session.closeShift(counted!, variance == 0 ? '' : why);
+      await widget.session.closeShift(counted!, variance == 0 ? '' : why, force: force);
       if (mounted) Navigator.of(context).popUntil((r) => r.isFirst);
+    } on ApiError catch (e) {
+      if (!mounted) return;
+      if (e.code != 'open_bills') return showError(context, e);
+      final manages = widget.session.manages;
+      final again = await showDialog<bool>(
+        context: context,
+        builder: (c) => AlertDialog(
+          title: const Text('Masih ada tagihan belum dibayar'),
+          content: Text(
+            manages
+                ? 'Selesaikan tagihan di tab Pesanan, atau tutup shift sekarang dan tagihan tetap terbuka untuk shift berikutnya.'
+                : 'Selesaikan tagihan di tab Pesanan dulu, atau minta pemilik/manajer menutup shift.',
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Kembali')),
+            if (manages) FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Tutup tetap')),
+          ],
+        ),
+      );
+      if (again == true && mounted) {
+        setState(() => busy = false);
+        return submit(why, force: true);
+      }
     } catch (e) {
       if (mounted) showError(context, e);
     } finally {

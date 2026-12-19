@@ -9,7 +9,7 @@ import 'receipt_screen.dart';
 
 /// Bayar: QRIS, Tunai or Split (part cash, the rest QRIS). Ends on the
 /// receipt. Returns true when the order is fully paid.
-Future<bool> payOrder(BuildContext context, Session s, Map<String, dynamic> order, String method) async {
+Future<bool> payOrder(BuildContext context, Session s, Map<String, dynamic> order, String method, {bool clearCart = true}) async {
   var o = order;
   if (method == 'cash' || method == 'split') {
     final paid = await showCashPaySheet(context, s, o, partial: method == 'split');
@@ -17,7 +17,7 @@ Future<bool> payOrder(BuildContext context, Session s, Map<String, dynamic> orde
     o = paid;
     if (o['status'] == 'paid') {
       await Navigator.of(context).push(
-        MaterialPageRoute(builder: (_) => ReceiptScreen(session: s, orderId: '${o['id']}', order: o)),
+        MaterialPageRoute(builder: (_) => ReceiptScreen(session: s, orderId: '${o['id']}', order: o, clearCart: clearCart)),
       );
       return true;
     }
@@ -31,7 +31,7 @@ Future<bool> payOrder(BuildContext context, Session s, Map<String, dynamic> orde
       builder: (_) => QrisScreen(
         session: s,
         intent: {...q, 'amount': due, 'note': 'Pesanan ${o['number']}${table.isEmpty ? '' : ' · $table'}'},
-        onPaid: (_) => ReceiptScreen(session: s, orderId: '${o['id']}'),
+        onPaid: (_) => ReceiptScreen(session: s, orderId: '${o['id']}', clearCart: clearCart),
       ),
     ),
   );

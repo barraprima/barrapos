@@ -13,15 +13,15 @@ void main() {
     expect(rupiah(950, symbol: false), '950');
   });
 
-  test('terbilang matches the spoken announcement', () {
-    expect(terbilang(25000), 'dua puluh lima ribu');
-    expect(terbilang(1000), 'seribu');
-    expect(terbilang(11000), 'sebelas ribu');
-    expect(terbilang(15500), 'lima belas ribu lima ratus');
-    expect(terbilang(100000), 'seratus ribu');
-    expect(terbilang(1250000), 'satu juta dua ratus lima puluh ribu');
-    expect(terbilang(10000000), 'sepuluh juta');
-    expect(terbilang(111111), 'seratus sebelas ribu seratus sebelas');
+  test('amountInWords matches the spoken announcement', () {
+    expect(amountInWords(25000), 'dua puluh lima ribu');
+    expect(amountInWords(1000), 'seribu');
+    expect(amountInWords(11000), 'sebelas ribu');
+    expect(amountInWords(15500), 'lima belas ribu lima ratus');
+    expect(amountInWords(100000), 'seratus ribu');
+    expect(amountInWords(1250000), 'satu juta dua ratus lima puluh ribu');
+    expect(amountInWords(10000000), 'sepuluh juta');
+    expect(amountInWords(111111), 'seratus sebelas ribu seratus sebelas');
   });
 
   test('keypad', () {

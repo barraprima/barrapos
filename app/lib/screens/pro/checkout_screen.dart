@@ -6,43 +6,30 @@ import '../../core/format.dart';
 import '../../core/session.dart';
 import '../../ui/theme.dart';
 import '../../ui/widgets.dart';
-import '../qris_screen.dart';
-import 'cash_pay_sheet.dart';
-import 'receipt_screen.dart';
+import 'pay.dart';
 
-/// Pesanan baru: lines, dine in / take away, table, discount, payment.
+/// The bill: lines, dine in / take away, table, discount, then pay now or
+/// save to a table (open bill). In append mode it only sends new items to
+/// an existing open bill.
 class CheckoutScreen extends StatefulWidget {
-  const CheckoutScreen({super.key, required this.session});
+  const CheckoutScreen({super.key, required this.session, this.embedded = false});
   final Session session;
+
+  /// The bill panel on a tablet, beside the menu: never pops itself.
+  final bool embedded;
   @override
   State<CheckoutScreen> createState() => _CheckoutScreenState();
 }
 
 class _CheckoutScreenState extends State<CheckoutScreen> {
-  String method = 'qris';
   bool busy = false;
 
   Session get s => widget.session;
   Cart get cart => s.cart;
 
   Future<void> editTable() async {
-    final c = TextEditingController(text: cart.table);
-    final v = await showDialog<String>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Nomor meja'),
-        content: TextField(
-          controller: c,
-          autofocus: true,
-          decoration: const InputDecoration(hintText: 'mis. 4 atau Teras 2'),
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, ''), child: const Text('Tanpa meja')),
-          FilledButton(onPressed: () => Navigator.pop(ctx, c.text.trim()), child: const Text('Simpan')),
-        ],
-      ),
-    );
-    if (v != null) cart.setTable(v.isEmpty ? '' : (v.toLowerCase().startsWith('meja') ? v : 'Meja $v'));
+    final v = await pickTable(context, s, current: cart.table);
+    if (v != null) cart.setTable(v);
   }
 
   Future<void> editDiscount() async {
@@ -92,36 +79,66 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
   }
 
   Future<void> pay() async {
+    final t = previewTotals(cart.subtotal, cart.discount, s.serviceBp, s.pb1Bp);
+    final method = await pickPayMethod(context, t.total);
+    if (method == null || !mounted) return;
     setState(() => busy = true);
     try {
       final order = await placeOrder();
       if (order == null || !mounted) return;
-      if (method == 'qris') {
-        final q = await s.call(() => s.api.post('/orders/${order['id']}/pay/qris', {}));
-        if (!mounted) return;
-        await Navigator.of(context).push(
-          MaterialPageRoute(
-            builder: (_) => QrisScreen(
-              session: s,
-              intent: {
-                ...q,
-                'amount': order['total'],
-                'note': 'Pesanan ${order['number']}${cart.table.isEmpty ? '' : ' · ${cart.table}'}',
-              },
-              onPaid: (_) => ReceiptScreen(session: s, orderId: '${order['id']}'),
-            ),
+      await payOrder(context, s, order, method);
+    } catch (e) {
+      if (mounted) showError(context, e);
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  /// Open bill: save the order to a table without paying.
+  Future<void> saveToTable() async {
+    if (cart.table.isEmpty) {
+      await editTable();
+      if (cart.table.isEmpty || !mounted) return;
+    }
+    setState(() => busy = true);
+    try {
+      try {
+        await s.call(() => s.api.post('/orders', cart.toOrder()));
+      } on ApiError catch (e) {
+        if (e.code != 'table_busy' || !mounted) rethrow;
+        final ok = await showDialog<bool>(
+          context: context,
+          builder: (c) => AlertDialog(
+            title: Text('${cart.table} masih punya tagihan'),
+            content: const Text('Tambahkan item ini ke tagihan yang sudah ada?'),
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Batal')),
+              FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Tambahkan')),
+            ],
           ),
         );
-      } else {
-        final paid = await showCashPaySheet(context, s, order);
-        if (paid != null && mounted) {
-          Navigator.of(context).pushReplacement(
-            MaterialPageRoute(
-              builder: (_) => ReceiptScreen(session: s, orderId: '${paid['id']}', order: paid),
-            ),
-          );
-        }
+        if (ok != true) return;
+        await s.call(() => s.api.post('/orders/${e.details['order_id']}/lines', cart.toAddLines()));
       }
+      if (!mounted) return;
+      toast(context, 'Disimpan ke ${cart.table}');
+      cart.clear();
+    } catch (e) {
+      if (mounted) showError(context, e);
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  /// Append mode: send the new items to the open bill.
+  Future<void> sendToBill() async {
+    final target = cart.appendTo!;
+    setState(() => busy = true);
+    try {
+      await s.call(() => s.api.post('/orders/${target.id}/lines', cart.toAddLines()));
+      if (!mounted) return;
+      toast(context, 'Pesanan tambahan dikirim ke ${target.label}');
+      cart.clear();
     } catch (e) {
       if (mounted) showError(context, e);
     } finally {
@@ -135,6 +152,19 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
       listenable: cart,
       builder: (context, _) {
         final t = previewTotals(cart.subtotal, cart.discount, s.serviceBp, s.pb1Bp);
+        final append = cart.appendTo;
+        if (cart.lines.isEmpty && widget.embedded) {
+          return Container(
+            color: C.surface,
+            alignment: Alignment.center,
+            padding: const EdgeInsets.all(24),
+            child: Text(
+              append == null ? 'Pilih menu untuk mulai pesanan' : 'Pilih menu untuk ditambah ke ${append.label}',
+              textAlign: TextAlign.center,
+              style: T.caption,
+            ),
+          );
+        }
         if (cart.lines.isEmpty) {
           WidgetsBinding.instance.addPostFrameCallback((_) {
             // Only when this screen is on top: the receipt screen clears the
@@ -143,13 +173,17 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
           });
         }
         return Scaffold(
+          backgroundColor: widget.embedded ? C.surface : null,
           appBar: AppBar(
-            title: const Text('Pesanan baru'),
+            automaticallyImplyLeading: !widget.embedded,
+            backgroundColor: widget.embedded ? C.surface : null,
+            title: Text(append == null ? 'Pesanan baru' : 'Tambah ke ${append.label}'),
             actions: [
-              Padding(
-                padding: const EdgeInsets.only(right: 12),
-                child: OutlinedButton(onPressed: editTable, child: Text(cart.table.isEmpty ? '+ Meja' : cart.table)),
-              ),
+              if (append == null)
+                Padding(
+                  padding: const EdgeInsets.only(right: 12),
+                  child: OutlinedButton(onPressed: editTable, child: Text(cart.table.isEmpty ? '+ Meja' : cart.table)),
+                ),
             ],
           ),
           body: SafeArea(
@@ -159,16 +193,17 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                   child: ListView(
                     padding: const EdgeInsets.all(16),
                     children: [
-                      SegmentedButton<String>(
-                        segments: const [
-                          ButtonSegment(value: 'dine_in', label: Text('Makan di sini')),
-                          ButtonSegment(value: 'take_away', label: Text('Bawa pulang')),
-                        ],
-                        selected: {cart.type},
-                        showSelectedIcon: false,
-                        onSelectionChanged: (v) => cart.setType(v.first),
-                      ),
-                      const SizedBox(height: 12),
+                      if (append == null)
+                        SegmentedButton<String>(
+                          segments: const [
+                            ButtonSegment(value: 'dine_in', label: Text('Makan di sini')),
+                            ButtonSegment(value: 'take_away', label: Text('Bawa pulang')),
+                          ],
+                          selected: {cart.type},
+                          showSelectedIcon: false,
+                          onSelectionChanged: (v) => cart.setType(v.first),
+                        ),
+                      if (append == null) const SizedBox(height: 12),
                       Panel(
                         padding: EdgeInsets.zero,
                         child: Column(
@@ -216,60 +251,69 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                               ),
                               const Divider(height: 1, color: C.line),
                             ],
-                            TextButton.icon(
-                              onPressed: editDiscount,
-                              icon: const Icon(Icons.sell_outlined),
-                              label: Text(cart.discount > 0 ? 'Diskon ${rupiah(cart.discount)}' : 'Tambah diskon'),
-                            ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(height: 12),
-                      Panel(
-                        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-                        child: Column(
-                          children: [
-                            KV('Subtotal', rupiah(cart.subtotal)),
-                            if (cart.discount > 0) KV('Diskon', '-${rupiah(cart.discount)}'),
-                            if (t.service > 0)
-                              KV('Service ${s.serviceBp / 100}%'.replaceAll('.0%', '%'), rupiah(t.service)),
-                            if (t.tax > 0) KV('PB1 ${s.pb1Bp / 100}%'.replaceAll('.0%', '%'), rupiah(t.tax)),
-                            const Divider(color: C.line, height: 1),
-                            KV('Total', rupiah(t.total), bold: true),
-                          ],
-                        ),
-                      ),
-                      const SectionLabel('Metode bayar'),
-                      Row(
-                        children: [
-                          for (final (k, label) in [('qris', 'QRIS'), ('cash', 'Tunai')]) ...[
-                            Expanded(
-                              child: OutlineBtn(
-                                label: label,
-                                color: method == k ? C.blue : C.ink,
-                                fill: method == k ? C.blueSoft : null,
-                                onPressed: () => setState(() => method = k),
+                            if (append == null)
+                              TextButton.icon(
+                                onPressed: editDiscount,
+                                icon: const Icon(Icons.sell_outlined),
+                                label: Text(cart.discount > 0 ? 'Diskon ${rupiah(cart.discount)}' : 'Tambah diskon'),
                               ),
-                            ),
-                            if (k == 'qris') const SizedBox(width: 12),
                           ],
-                        ],
+                        ),
                       ),
+                      if (append == null) ...[
+                        const SizedBox(height: 12),
+                        Panel(
+                          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+                          child: Column(
+                            children: [
+                              KV('Subtotal', rupiah(cart.subtotal)),
+                              if (cart.discount > 0) KV('Diskon', '-${rupiah(cart.discount)}'),
+                              if (t.service > 0)
+                                KV('Service ${s.serviceBp / 100}%'.replaceAll('.0%', '%'), rupiah(t.service)),
+                              if (t.tax > 0) KV('PB1 ${s.pb1Bp / 100}%'.replaceAll('.0%', '%'), rupiah(t.tax)),
+                              const Divider(color: C.line, height: 1),
+                              KV('Total', rupiah(t.total), bold: true),
+                            ],
+                          ),
+                        ),
+                      ],
                     ],
                   ),
                 ),
                 Padding(
                   padding: const EdgeInsets.all(16),
-                  child: SizedBox(
-                    width: double.infinity,
-                    child: PrimaryButton(
-                      label: method == 'qris'
-                          ? 'Tampilkan QRIS · ${rupiah(t.total)}'
-                          : 'Terima tunai · ${rupiah(t.total)}',
-                      busy: busy,
-                      onPressed: cart.lines.isEmpty ? null : pay,
-                    ),
-                  ),
+                  child: append != null
+                      ? SizedBox(
+                          width: double.infinity,
+                          child: PrimaryButton(
+                            label: 'Kirim ke ${append.label}',
+                            icon: Icons.send_outlined,
+                            busy: busy,
+                            onPressed: cart.lines.isEmpty ? null : sendToBill,
+                          ),
+                        )
+                      : Row(
+                          children: [
+                            if (cart.type == 'dine_in') ...[
+                              Expanded(
+                                flex: 2,
+                                child: OutlineBtn(
+                                  label: 'Simpan ke meja',
+                                  onPressed: busy || cart.lines.isEmpty ? null : saveToTable,
+                                ),
+                              ),
+                              const SizedBox(width: 12),
+                            ],
+                            Expanded(
+                              flex: 3,
+                              child: PrimaryButton(
+                                label: 'Bayar · ${rupiah(t.total)}',
+                                busy: busy,
+                                onPressed: cart.lines.isEmpty ? null : pay,
+                              ),
+                            ),
+                          ],
+                        ),
                 ),
               ],
             ),

@@ -12,7 +12,10 @@ import 'ui/theme.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
-  SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
+  // Phones stay portrait; tablets (shortest side >= 600 dp) may turn.
+  final view = WidgetsBinding.instance.platformDispatcher.views.first;
+  final shortest = view.physicalSize.shortestSide / view.devicePixelRatio;
+  if (shortest < 600) SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
   final session = Session();
   session.init();
   runApp(BarraApp(session: session));

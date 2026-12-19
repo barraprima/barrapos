@@ -1,4 +1,7 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../core/format.dart';
 import '../core/native.dart';
@@ -6,100 +9,117 @@ import '../core/session.dart';
 import '../ui/theme.dart';
 import '../ui/widgets.dart';
 
-class PaidScreen extends StatelessWidget {
+/// Lunas: the only full-colour screen. Returns to the previous screen by
+/// itself after a few seconds unless the cashier touches it.
+class PaidScreen extends StatefulWidget {
   const PaidScreen({super.key, required this.session, required this.payment, this.note = ''});
   final Session session;
   final PaymentEvent payment;
   final String note;
+  @override
+  State<PaidScreen> createState() => _PaidScreenState();
+}
 
-  String get spoken => 'Pembayaran diterima, ${terbilang(payment.amount)} rupiah';
+class _PaidScreenState extends State<PaidScreen> {
+  Timer? autoClose;
+
+  PaymentEvent get payment => widget.payment;
+  String get spoken => 'Pembayaran diterima, ${amountInWords(payment.amount)} rupiah';
+
+  @override
+  void initState() {
+    super.initState();
+    HapticFeedback.mediumImpact();
+    autoClose = Timer(const Duration(seconds: 5), () {
+      if (mounted && ModalRoute.of(context)?.isCurrent == true) Navigator.of(context).pop(true);
+    });
+  }
+
+  @override
+  void dispose() {
+    autoClose?.cancel();
+    super.dispose();
+  }
+
+  void hold() {
+    if (autoClose?.isActive == true) setState(() => autoClose?.cancel());
+  }
 
   @override
   Widget build(BuildContext context) {
     final dynamicQr = payment.method == 'qris_dynamic';
-    return Scaffold(
-      body: Column(
-        children: [
-          Container(
-            width: double.infinity,
-            color: C.green,
-            padding: EdgeInsets.fromLTRB(24, MediaQuery.of(context).padding.top + 32, 24, 28),
+    const white = TextStyle(color: Colors.white);
+    String ref(String id) => id.length > 10 ? id.substring(id.length - 10) : id;
+    return Listener(
+      onPointerDown: (_) => hold(),
+      child: Scaffold(
+        backgroundColor: C.paid,
+        body: SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.all(16),
             child: Column(
               children: [
+                const Spacer(),
                 const CircleAvatar(
-                  radius: 36,
+                  radius: 40,
                   backgroundColor: Colors.white,
-                  child: Icon(Icons.check_rounded, color: C.green, size: 44),
+                  child: Icon(Icons.check_rounded, color: C.paid, size: 52),
                 ),
-                const SizedBox(height: 16),
-                const Text(
-                  'Pembayaran diterima',
-                  style: TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.w700),
-                ),
+                const SizedBox(height: 20),
+                Text('Lunas', style: T.title.merge(white)),
                 const SizedBox(height: 4),
-                Text(
-                  rupiah(payment.amount),
-                  style: const TextStyle(color: Colors.white, fontSize: 42, fontWeight: FontWeight.w800),
-                ),
-                const SizedBox(height: 16),
+                Amount(payment.amount, style: T.amountXL, color: Colors.white),
+                const SizedBox(height: 8),
+                Text('${issuerLabel(payment.issuer)} via QRIS · ${hm(payment.paidAt)}', style: T.body.merge(white)),
+                const SizedBox(height: 20),
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
                   decoration: BoxDecoration(
                     color: Colors.black.withValues(alpha: .15),
-                    borderRadius: BorderRadius.circular(10),
+                    borderRadius: BorderRadius.circular(12),
                   ),
                   child: Row(
                     children: [
                       const Icon(Icons.volume_up_outlined, color: Colors.white, size: 20),
                       const SizedBox(width: 10),
-                      Expanded(
-                        child: Text('“$spoken”', style: const TextStyle(color: Colors.white, fontSize: 15)),
-                      ),
+                      Expanded(child: Text('“$spoken”', style: T.body.merge(white))),
                     ],
                   ),
                 ),
-              ],
-            ),
-          ),
-          Expanded(
-            child: ListView(
-              padding: const EdgeInsets.all(16),
-              children: [
+                const Spacer(),
                 Panel(
                   padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
                   child: Column(
                     children: [
                       KV('Waktu bayar', fullTime(payment.paidAt)),
-                      const Divider(color: C.line, height: 1),
-                      KV('Dibayar dari', '${issuerLabel(payment.issuer)} via QRIS'),
-                      if (note.isNotEmpty) ...[const Divider(color: C.line, height: 1), KV('Catatan', note)],
-                      if (dynamicQr && session.staffName != null) ...[
-                        const Divider(color: C.line, height: 1),
-                        KV('Kasir', session.staffName!),
-                      ],
-                      if (!dynamicQr) ...[
-                        const Divider(color: C.line, height: 1),
-                        const KV('Jenis', 'QRIS stiker (statis)'),
-                      ],
-                      const Divider(color: C.line, height: 1),
-                      KV(
-                        'No. referensi',
-                        payment.paymentId.length > 10
-                            ? payment.paymentId.substring(payment.paymentId.length - 10)
-                            : payment.paymentId,
-                      ),
+                      if (widget.note.isNotEmpty) KV('Catatan', widget.note),
+                      if (dynamicQr && widget.session.staffName != null) KV('Kasir', widget.session.staffName!),
+                      if (!dynamicQr) const KV('Jenis', 'QRIS stiker'),
+                      KV('No. referensi', ref(payment.paymentId)),
                     ],
                   ),
                 ),
                 const SizedBox(height: 12),
-                const Row(
+                Row(
                   children: [
-                    Icon(Icons.info_outline, size: 18, color: C.muted),
-                    SizedBox(width: 8),
                     Expanded(
-                      child: Text(
-                        'Dana masuk ke rekening usaha sesuai jadwal pencairan.',
-                        style: TextStyle(color: C.muted),
+                      flex: 3,
+                      child: OutlineBtn(
+                        label: 'Ulangi suara',
+                        icon: Icons.replay,
+                        onPressed: () => Native.testSound(payment.amount),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      flex: 4,
+                      child: SizedBox(
+                        height: 56,
+                        child: FilledButton(
+                          style: FilledButton.styleFrom(backgroundColor: C.ink),
+                          onPressed: () => Navigator.of(context).pop(true),
+                          child: Text(autoClose?.isActive == true ? 'Lanjut (otomatis)' : 'Lanjut'),
+                        ),
                       ),
                     ),
                   ],
@@ -107,37 +127,14 @@ class PaidScreen extends StatelessWidget {
               ],
             ),
           ),
-          SafeArea(
-            top: false,
-            child: Padding(
-              padding: const EdgeInsets.all(16),
-              child: Row(
-                children: [
-                  Expanded(
-                    flex: 3,
-                    child: OutlineBtn(
-                      label: 'Ulangi',
-                      icon: Icons.replay,
-                      onPressed: () => Native.testSound(payment.amount),
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    flex: 5,
-                    child: PrimaryButton(label: 'Transaksi baru', onPressed: () => Navigator.of(context).pop(true)),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ],
+        ),
       ),
     );
   }
 }
 
-/// Same spelling as the native announcer (Terbilang.kt).
-String terbilang(int n) {
+/// Same spelling as the native announcer (NumberWords.kt).
+String amountInWords(int n) {
   const ones = [
     '',
     'satu',

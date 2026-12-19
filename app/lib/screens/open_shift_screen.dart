@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 
-import '../core/format.dart';
 import '../core/session.dart';
 import '../ui/theme.dart';
 import '../ui/widgets.dart';
@@ -39,12 +38,12 @@ class _OpenShiftScreenState extends State<OpenShiftScreen> {
             const Text('Buka shift'),
             Text(
               '${s.staffName ?? ''} · ${s.outletLabel}',
-              style: const TextStyle(fontSize: 14, color: C.muted, fontWeight: FontWeight.w400),
+              style: T.caption,
             ),
           ],
         ),
         actions: [
-          TextButton(onPressed: () => confirmSignOut(context, s.signOut, s.staffName), child: const Text('Keluar')),
+          TextButton(onPressed: s.switchPerson, child: const Text('Ganti kasir')),
         ],
       ),
       body: SafeArea(
@@ -56,14 +55,14 @@ class _OpenShiftScreenState extends State<OpenShiftScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    const Text('Modal awal di laci', style: TextStyle(color: C.muted, fontSize: 15)),
+                    const Text('Modal awal di laci', style: T.caption),
                     const SizedBox(height: 6),
-                    Text(rupiah(cash), style: const TextStyle(fontSize: 40, fontWeight: FontWeight.w800)),
+                    Amount(cash, style: T.amountXL),
                   ],
                 ),
               ),
               const Spacer(),
-              Keypad(onKey: (k) => setState(() => cash = applyKey(cash, k))),
+              Keypad(keyHeight: 64, onKey: (k) => setState(() => cash = applyKey(cash, k))),
               const SizedBox(height: 12),
               SizedBox(
                 width: double.infinity,

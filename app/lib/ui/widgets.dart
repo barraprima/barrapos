@@ -367,21 +367,3 @@ class KV extends StatelessWidget {
     ),
   );
 }
-
-/// Asks before logging the cashier out; the phone keeps announcing.
-Future<void> confirmSignOut(BuildContext context, Future<void> Function() signOut, String? name) async {
-  final ok = await showDialog<bool>(
-    context: context,
-    builder: (c) => AlertDialog(
-      title: Text('Keluar${name == null ? '' : ' dari akun $name'}?'),
-      content: const Text(
-        'Shift tetap terbuka dan HP tetap mengumumkan pembayaran. Kasir berikutnya masuk dengan email dan password sendiri.',
-      ),
-      actions: [
-        TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Batal')),
-        FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Keluar')),
-      ],
-    ),
-  );
-  if (ok == true) await signOut();
-}

@@ -56,7 +56,7 @@ class Announcer(context: Context) : TextToSpeech.OnInitListener {
     /** "Pembayaran diterima, dua puluh lima ribu rupiah". */
     fun announcePayment(amount: Long, speak: Boolean) {
         chime()
-        if (speak) say("Pembayaran diterima, ${Terbilang.of(amount)} rupiah")
+        if (speak) say("Pembayaran diterima, ${NumberWords.of(amount)} rupiah")
     }
 
     fun say(text: String) = synchronized(this) {

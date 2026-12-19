@@ -3,6 +3,22 @@ import 'package:barrapos/core/receipt.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  test('amount lines become custom order lines; append mode sends only lines', () {
+    final kopi = {'id': 'itm_1', 'name': 'Kopi Susu', 'price': 22000};
+    final cart = Cart()
+      ..add(CartLine(item: kopi, options: []))
+      ..add(CartLine.custom('Titipan kue', 15000));
+    final lines = cart.toOrder()['lines'] as List;
+    expect(lines[1], {'name': 'Titipan kue', 'amount': 15000, 'qty': 1, 'note': ''});
+    expect(cart.subtotal, 37000);
+    cart.startAppend('ord_1', 'Meja 4');
+    expect(cart.lines, isEmpty);
+    cart.add(CartLine(item: kopi, options: []));
+    expect(cart.toAddLines().keys, containsAll(['client_request_id', 'lines']));
+    cart.clear();
+    expect(cart.appendTo, isNull);
+  });
+
   test('preview totals match the server formula (mockup example)', () {
     final t = previewTotals(68000, 0, 500, 1000);
     expect(t.service, 3400);

@@ -39,7 +39,7 @@ class _CashierTabState extends State<CashierTab> {
   });
 
   /// Pro: an order with one custom line, paid now.
-  Future<Map<String, dynamic>> nominalOrder() => widget.session.call(
+  Future<Map<String, dynamic>> amountOrder() => widget.session.call(
     () => widget.session.api.post('/orders', {
       'client_request_id': requestId(),
       'type': 'take_away',
@@ -53,7 +53,7 @@ class _CashierTabState extends State<CashierTab> {
     final s = widget.session;
     setState(() => busy = true);
     try {
-      final order = await nominalOrder();
+      final order = await amountOrder();
       if (!mounted) return;
       if (method == 'qris') {
         final q = await s.call(() => s.api.post('/orders/${order['id']}/pay/qris', {}));

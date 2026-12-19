@@ -273,19 +273,13 @@ class Session extends ChangeNotifier {
     _go(Stage.ready);
   }
 
-  Future<Map<String, dynamic>> closeShift(int counted, String reason) async {
-    final s = await call(() => api.post('/shifts/close', {'counted_cash': counted, 'variance_reason': reason}));
+  Future<Map<String, dynamic>> closeShift(int counted, String reason, {bool force = false}) async {
+    final s = await call(
+      () => api.post('/shifts/close', {'counted_cash': counted, 'variance_reason': reason, 'force': force}),
+    );
     shift = null;
     _go(Stage.noShift);
     return s;
-  }
-
-  Future<void> signOut() async {
-    try {
-      await api.post('/staff/sign-out');
-    } on ApiError catch (_) {}
-    await _clearStaff();
-    _go(Stage.signedOut);
   }
 
   Future<void> unpair() async {

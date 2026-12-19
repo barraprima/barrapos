@@ -1,7 +1,7 @@
 package id.barraprima.barrapos
 
 /** Spells a rupiah amount in Indonesian: 25000 -> "dua puluh lima ribu". */
-object Terbilang {
+object NumberWords {
     private val ones = arrayOf(
         "", "satu", "dua", "tiga", "empat", "lima", "enam", "tujuh", "delapan", "sembilan",
         "sepuluh", "sebelas",

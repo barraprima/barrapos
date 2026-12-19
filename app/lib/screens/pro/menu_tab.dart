@@ -82,7 +82,8 @@ class _MenuTabState extends State<MenuTab> {
             .toList();
         final amountMode = s.checkoutMode == 'amount';
         final append = s.cart.appendTo;
-        return Scaffold(
+        final wide = MediaQuery.of(context).size.width >= 900;
+        final page = Scaffold(
           appBar: homeBar(context, s),
           body: Column(
             children: [
@@ -115,7 +116,16 @@ class _MenuTabState extends State<MenuTab> {
               ),
             ],
           ),
-          bottomNavigationBar: amountMode ? null : _cartBar(context, s),
+          bottomNavigationBar: amountMode || wide ? null : _cartBar(context, s),
+        );
+        if (!wide) return page;
+        // Tablet: menu left, the bill panel always visible on the right.
+        return Row(
+          children: [
+            Expanded(flex: 62, child: page),
+            Container(width: 1, color: C.line),
+            Expanded(flex: 38, child: CheckoutScreen(session: s, embedded: true)),
+          ],
         );
       },
     );
