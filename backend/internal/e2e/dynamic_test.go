@@ -24,6 +24,9 @@ func TestDynamicQRIS(t *testing.T) {
 	tebet := e.call(http.MethodPost, base+"/outlets", owner, map[string]string{"name": "Tebet"}, http.StatusCreated)["id"].(string)
 	rina := e.call(http.MethodPost, base+"/staff", owner, map[string]any{"name": "Rina", "pin": "1234", "outlet_ids": []string{tebet}}, http.StatusCreated)["id"].(string)
 	dev := e.pairPortal(owner, base, tebet)
+	if me := e.app(http.MethodGet, "/me", dev, "", nil, http.StatusOK); me["outlet_name"] != "Tebet" || me["business_name"] != "Kopi Senja" {
+		t.Fatalf("me %v", me)
+	}
 	staffTok := e.app(http.MethodPost, "/staff/sign-in", dev, "", map[string]string{"member_id": rina, "pin": "1234"}, http.StatusOK)["staff_token"].(string)
 
 	e.app(http.MethodPost, "/payment-intents", dev, staffTok, map[string]any{"amount": 25000, "client_request_id": "i0"}, http.StatusConflict) // no shift

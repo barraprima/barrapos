@@ -145,6 +145,7 @@ func (a *App) RegisterAPI(e *echo.Echo) {
 	app := e.Group("/v1/app")
 	a.Devices.RegisterApp(app) // pair, token: no device auth yet
 	dev := app.Group("", a.deviceAuth)
+	dev.GET("/me", a.deviceMe)
 	a.Staff.RegisterDevice(dev)
 	a.Ledger.RegisterDevice(dev)
 	a.Intents.RegisterDevice(dev)
@@ -187,6 +188,30 @@ func (a *App) health(e *echo.Echo, role string) {
 			return c.JSON(http.StatusServiceUnavailable, map[string]string{"status": "db_down", "role": role})
 		}
 		return c.JSON(http.StatusOK, map[string]string{"status": "ok", "role": role})
+	})
+}
+
+// deviceMe tells the app what it is paired to: names for the header and
+// settings screens.
+func (a *App) deviceMe(c echo.Context) error {
+	ctx := c.Request().Context()
+	dev, _ := access.DeviceFrom(ctx)
+	out, err := a.Tenant.GetOutlet(ctx, dev.OutletID)
+	if err != nil {
+		return err
+	}
+	biz, err := a.Tenant.GetBusiness(ctx, dev.BusinessID)
+	if err != nil {
+		return err
+	}
+	name, err := a.Devices.Name(ctx, dev.ID)
+	if err != nil {
+		return err
+	}
+	return c.JSON(http.StatusOK, map[string]any{
+		"device_id": dev.ID, "device_name": name, "mode": dev.Mode,
+		"outlet_id": out.ID, "outlet_name": out.Name, "time_zone": out.TimeZone,
+		"business_id": biz.ID, "business_name": biz.Name,
 	})
 }
 

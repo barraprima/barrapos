@@ -236,6 +236,13 @@ func (s *Service) ListDevices(ctx context.Context, businessID string, outlets []
 	})
 }
 
+// Name returns a device's display name.
+func (s *Service) Name(ctx context.Context, id string) (string, error) {
+	var name string
+	err := s.pool.QueryRow(ctx, `select name from device.device where id = $1`, id).Scan(&name)
+	return name, err
+}
+
 // Revoke disables a device. allowed reports whether the caller may manage
 // the device's outlet.
 func (s *Service) Revoke(ctx context.Context, businessID, deviceID string, allowed func(outletID string) bool) error {

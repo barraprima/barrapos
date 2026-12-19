@@ -73,6 +73,7 @@ make test        # unit, architecture rules, end-to-end pipeline against Postgre
 | GET | `/v1/app/staff`, `/v1/app/feed`, `/v1/app/shifts/current` | Device token |
 | POST | `/v1/app/staff/sign-in` | Device token + PIN |
 | POST | `/v1/app/shifts/open`, `/shifts/close`, `/cash-sales`, `/payment-intents`, `/staff/sign-out` | Device token + `X-Staff-Token` |
+| GET | `/v1/app/me` | Device token. Device, outlet and business names |
 | GET, POST | `/v1/app/payment-intents/{id}`, `/payment-intents/{id}/cancel` | Device token (own intents only) |
 | GET | `/v1/ws` | Device access token |
 | POST | `/v1/ops/...` | Admin token (internal, temporary) |
