@@ -1,8 +1,8 @@
-#!/bin/bash
+#!/bin/sh
 # Lightsail launch script: runs once as root on the first boot of the
 # server. Installs Docker, adds swap, and creates the deploy user that
 # ship.sh connects as. DEPLOY_PUBKEY is filled in by provision.sh.
-set -euxo pipefail
+set -eux  # POSIX sh: Lightsail runs launch scripts with /bin/sh
 DEPLOY_PUBKEY="__DEPLOY_PUBKEY__"
 
 export DEBIAN_FRONTEND=noninteractive
