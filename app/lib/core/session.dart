@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math';
 
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -7,6 +8,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'api.dart';
 import 'native.dart';
 
+/// unpaired and signedOut both show the login screen; signedOut means the
+/// phone is still set up for an outlet and keeps announcing payments.
 enum Stage { loading, unpaired, signedOut, noShift, ready }
 
 /// A payment the soundbox service just announced.
@@ -75,8 +78,46 @@ class Session extends ChangeNotifier {
     await afterSignIn();
   }
 
+  /// A random id for this app installation, kept across logins and
+  /// unpairing, so the server reuses this phone's device record.
+  String get installId {
+    var id = _prefs!.getString(_installKey);
+    if (id == null) {
+      final r = Random.secure();
+      id = List.generate(16, (_) => r.nextInt(256).toRadixString(16).padLeft(2, '0')).join();
+      _prefs!.setString(_installKey, id);
+    }
+    return id;
+  }
+
+  static const _installKey = 'install_id';
+
+  /// Cashier login with the email and password set by the owner. Throws
+  /// [ApiError] `choose_outlet` (with `details['outlets']`) when the
+  /// cashier works at several outlets; call again with [outletId].
+  Future<void> login(String email, String password, {String? outletId, String deviceName = ''}) async {
+    final r = await Api.public('/login', {
+      'email': email.trim(),
+      'password': password,
+      'install_id': installId,
+      'device_name': deviceName.isEmpty ? '${me['device_name'] ?? 'HP kasir'}' : deviceName,
+      'outlet_id': ?outletId,
+    });
+    await Native.setCredentials(apiBase, '${r['device_id']}', '${r['refresh_token']}');
+    staffId = '${r['member_id']}';
+    staffName = '${r['name']}';
+    api.staffToken = '${r['staff_token']}';
+    await _prefs!.setString('staff_id', staffId!);
+    await _prefs!.setString('staff_name', staffName!);
+    await _prefs!.setString('staff_token', api.staffToken!);
+    me = await api.get('/me');
+    await _prefs!.setString('me', jsonEncode(me));
+    await refreshShift();
+  }
+
+  /// Pairing with a code from the portal (kitchen screens, owner phones).
   Future<void> pair(String code, String deviceName) async {
-    final p = await Api.pair(code.trim().toUpperCase(), deviceName);
+    final p = await Api.pair(code.trim().toUpperCase(), deviceName, installId);
     await Native.setCredentials(apiBase, '${p['device_id']}', '${p['refresh_token']}');
     me = await api.get('/me');
     await _prefs!.setString('me', jsonEncode(me));
@@ -141,7 +182,9 @@ class Session extends ChangeNotifier {
 
   Future<void> unpair() async {
     await Native.unpair();
+    final install = _prefs?.getString(_installKey);
     await _prefs?.clear();
+    if (install != null) await _prefs?.setString(_installKey, install);
     me = {};
     shift = null;
     await _clearStaff();

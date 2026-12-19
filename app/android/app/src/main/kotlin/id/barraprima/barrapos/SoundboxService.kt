@@ -69,6 +69,16 @@ class SoundboxService : Service() {
             running = true
             worker.post { connect() }
             worker.postDelayed(healthTick, HEALTH_EVERY_MS)
+        } else if (intent?.action == ACTION_RECONNECT) {
+            // New credentials (a login can move this phone to another
+            // outlet): drop the socket; onClosed/onFailure reconnects.
+            worker.post {
+                val old = socket
+                socket = null
+                old?.cancel()
+                attempt = 0
+                connect()
+            }
         }
         return START_STICKY
     }
@@ -230,6 +240,7 @@ class SoundboxService : Service() {
     companion object {
         const val TAG = "BarraSoundbox"
         const val ACTION_TEST = "id.barraprima.barrapos.TEST_SOUND"
+        const val ACTION_RECONNECT = "id.barraprima.barrapos.RECONNECT"
         private const val CH_SERVICE = "service"
         private const val CH_PAYMENT = "payments"
         private const val NOTIF_SERVICE = 1

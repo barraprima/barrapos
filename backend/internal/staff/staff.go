@@ -43,6 +43,8 @@ type Service struct {
 	pool    *pgxpool.Pool
 	outlets OutletValidator
 	cash    CashTotals
+	devices DeviceRegistrar
+	names   OutletNames
 }
 
 func NewService(pool *pgxpool.Pool, outlets OutletValidator) *Service {
@@ -56,13 +58,18 @@ type Member struct {
 	ID         string    `json:"id"`
 	BusinessID string    `json:"business_id"`
 	Name       string    `json:"name"`
+	Email      string    `json:"email"`
 	OutletIDs  []string  `json:"outlet_ids"`
 	Active     bool      `json:"active"`
 	CreatedAt  time.Time `json:"created_at"`
 }
 
+// NewMember is a cashier created in the portal. Email and password are
+// how the cashier logs in on the app; a PIN is optional (older devices).
 type NewMember struct {
 	Name      string   `json:"name"`
+	Email     string   `json:"email"`
+	Password  string   `json:"password"`
 	PIN       string   `json:"pin"`
 	OutletIDs []string `json:"outlet_ids"`
 }
@@ -76,7 +83,17 @@ func (s *Service) CreateMember(ctx context.Context, in NewMember) (Member, error
 	if in.Name == "" || len(in.OutletIDs) == 0 {
 		return Member{}, httpx.BadRequest("name and outlet_ids are required")
 	}
-	if !pinRe.MatchString(in.PIN) {
+	in.Email = normEmail(in.Email)
+	if in.Email == "" && in.PIN == "" {
+		return Member{}, httpx.BadRequest("email and password are required")
+	}
+	if in.Email != "" && !validEmail(in.Email) {
+		return Member{}, httpx.BadRequest("email is not valid")
+	}
+	if in.Email != "" && len(in.Password) < minPasswordLen {
+		return Member{}, httpx.BadRequest("password must be at least 8 characters")
+	}
+	if in.PIN != "" && !pinRe.MatchString(in.PIN) {
 		return Member{}, httpx.BadRequest("pin must be 4 to 6 digits")
 	}
 	for _, o := range in.OutletIDs {
@@ -87,15 +104,23 @@ func (s *Service) CreateMember(ctx context.Context, in NewMember) (Member, error
 	if err := s.outlets.ValidateScope(ctx, sc.BusinessID, nil, in.OutletIDs); err != nil {
 		return Member{}, err
 	}
-	salt, hash, err := hashPIN(in.PIN)
-	if err != nil {
-		return Member{}, err
+	var pinH, pinS, pwH, pwS []byte
+	if in.PIN != "" {
+		if pinS, pinH, err = hashPIN(in.PIN); err != nil {
+			return Member{}, err
+		}
 	}
-	m := Member{ID: ids.New("stf"), BusinessID: sc.BusinessID, Name: in.Name, OutletIDs: in.OutletIDs, Active: true}
+	if in.Email != "" {
+		if pwS, pwH, err = hashPassword(in.Password); err != nil {
+			return Member{}, err
+		}
+	}
+	m := Member{ID: ids.New("stf"), BusinessID: sc.BusinessID, Name: in.Name, Email: in.Email, OutletIDs: in.OutletIDs, Active: true}
 	err = db.InTx(ctx, s.pool, func(tx pgx.Tx) error {
-		if err := tx.QueryRow(ctx, `insert into staff.member (id, business_id, name, pin_hash, pin_salt) values ($1, $2, $3, $4, $5) returning created_at`,
-			m.ID, m.BusinessID, m.Name, hash, salt).Scan(&m.CreatedAt); err != nil {
-			return err
+		if err := tx.QueryRow(ctx, `insert into staff.member (id, business_id, name, pin_hash, pin_salt, email, password_hash, password_salt)
+			values ($1, $2, $3, $4, $5, nullif($6, ''), $7, $8) returning created_at`,
+			m.ID, m.BusinessID, m.Name, pinH, pinS, m.Email, pwH, pwS).Scan(&m.CreatedAt); err != nil {
+			return emailConflict(err)
 		}
 		_, err := tx.Exec(ctx, `insert into staff.member_outlet (member_id, outlet_id) select $1, unnest($2::text[]) on conflict do nothing`, m.ID, in.OutletIDs)
 		return err
@@ -110,7 +135,7 @@ func (s *Service) ListMembers(ctx context.Context) ([]Member, error) {
 		return nil, err
 	}
 	rows, err := s.pool.Query(ctx, `
-		select m.id, m.business_id, m.name, array_agg(mo.outlet_id order by mo.outlet_id), m.active, m.created_at
+		select m.id, m.business_id, m.name, coalesce(m.email, ''), array_agg(mo.outlet_id order by mo.outlet_id), m.active, m.created_at
 		from staff.member m join staff.member_outlet mo on mo.member_id = m.id
 		where m.business_id = $1 and ($2::text[] is null or mo.outlet_id = any($2))
 		group by m.id order by m.name`, sc.BusinessID, sc.OutletFilter())

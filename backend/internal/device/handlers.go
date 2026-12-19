@@ -72,13 +72,14 @@ func (s *Service) RegisterBusiness(g *echo.Group) {
 func (s *Service) RegisterApp(g *echo.Group) {
 	g.POST("/pair", func(c echo.Context) error {
 		var in struct {
-			Code string `json:"code"`
-			Name string `json:"name"`
+			Code      string `json:"code"`
+			Name      string `json:"name"`
+			InstallID string `json:"install_id"`
 		}
 		if err := c.Bind(&in); err != nil || in.Code == "" {
 			return httpx.BadRequest("code is required")
 		}
-		p, err := s.Pair(c.Request().Context(), strings.ToUpper(strings.TrimSpace(in.Code)), in.Name)
+		p, err := s.Pair(c.Request().Context(), strings.ToUpper(strings.TrimSpace(in.Code)), in.Name, in.InstallID)
 		if err != nil {
 			return err
 		}

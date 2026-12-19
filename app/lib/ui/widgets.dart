@@ -156,6 +156,12 @@ String _friendly(ApiError e) {
       return 'Tidak ada koneksi internet. Coba lagi.';
     case 'invalid_pin':
       return 'PIN salah.';
+    case 'invalid_login':
+      return 'Email atau password salah.';
+    case 'login_locked':
+      return 'Terlalu banyak percobaan salah. Tunggu 5 menit.';
+    case 'no_outlet':
+      return 'Akun ini belum ditugaskan ke outlet. Hubungi pemilik.';
     case 'pin_locked':
       return 'Terlalu banyak PIN salah. Tunggu 5 menit.';
     case 'no_open_shift':

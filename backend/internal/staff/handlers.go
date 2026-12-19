@@ -1,6 +1,7 @@
 package staff
 
 import (
+	"errors"
 	"net/http"
 	"strconv"
 
@@ -8,6 +9,7 @@ import (
 
 	"github.com/barraprima/barrapos/backend/internal/platform/access"
 	"github.com/barraprima/barrapos/backend/internal/platform/httpx"
+	"github.com/barraprima/barrapos/backend/internal/platform/requestid"
 )
 
 // StaffTokenHeader carries the cashier session on app requests.
@@ -116,6 +118,16 @@ func (s *Service) RegisterBusiness(g *echo.Group) {
 		}
 		return c.JSON(http.StatusCreated, m)
 	})
+	g.PATCH("/staff/:id", func(c echo.Context) error {
+		var in MemberUpdate
+		if err := c.Bind(&in); err != nil {
+			return httpx.BadRequest("invalid JSON body")
+		}
+		if err := s.UpdateMember(c.Request().Context(), c.Param("id"), in); err != nil {
+			return err
+		}
+		return c.NoContent(http.StatusNoContent)
+	})
 	g.GET("/shifts", func(c echo.Context) error {
 		limit, _ := strconv.Atoi(c.QueryParam("limit"))
 		sh, err := s.ListShifts(c.Request().Context(), c.QueryParam("outlet_id"), limit)
@@ -123,5 +135,24 @@ func (s *Service) RegisterBusiness(g *echo.Group) {
 			return err
 		}
 		return c.JSON(http.StatusOK, map[string]any{"shifts": sh})
+	})
+}
+
+// RegisterPublic adds the app login (no device token yet).
+func (s *Service) RegisterPublic(g *echo.Group) {
+	g.POST("/login", func(c echo.Context) error {
+		var in LoginRequest
+		if err := c.Bind(&in); err != nil {
+			return httpx.BadRequest("invalid JSON body")
+		}
+		r, err := s.Login(c.Request().Context(), in)
+		var choose *ChooseOutlet
+		if errors.As(err, &choose) {
+			return c.JSON(http.StatusConflict, map[string]any{"error": choose, "request_id": requestid.From(c.Request().Context())})
+		}
+		if err != nil {
+			return err
+		}
+		return c.JSON(http.StatusOK, r)
 	})
 }

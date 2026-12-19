@@ -22,6 +22,7 @@ class _PairScreenState extends State<PairScreen> {
     setState(() => busy = true);
     try {
       await widget.session.pair(code.text, name.text.trim());
+      if (mounted && Navigator.of(context).canPop()) Navigator.of(context).pop();
     } catch (e) {
       if (mounted) showError(context, e);
     } finally {
@@ -31,6 +32,7 @@ class _PairScreenState extends State<PairScreen> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
+    appBar: Navigator.of(context).canPop() ? AppBar(title: const Text('Pasang dengan kode')) : null,
     body: SafeArea(
       child: ListView(
         padding: const EdgeInsets.all(24),

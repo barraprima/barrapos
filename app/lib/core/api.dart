@@ -9,11 +9,14 @@ import 'native.dart';
 const apiBase = String.fromEnvironment('API_BASE', defaultValue: 'https://api.barraprima.com');
 
 class ApiError implements Exception {
-  ApiError(this.status, this.code, this.message, [this.requestId = '']);
+  ApiError(this.status, this.code, this.message, [this.requestId = '', this.details = const {}]);
   final int status;
   final String code;
   final String message;
   final String requestId;
+
+  /// The whole error object, e.g. `outlets` for `choose_outlet`.
+  final Map details;
 
   bool get offline => status == 0;
 
@@ -30,16 +33,19 @@ class Api {
   Future<Map<String, dynamic>> get(String path) => _send('GET', path);
   Future<Map<String, dynamic>> post(String path, [Object? body]) => _send('POST', path, body);
 
-  /// Unauthenticated device calls (pairing).
-  static Future<Map<String, dynamic>> pair(String code, String name) async {
+  /// Unauthenticated app calls: pairing with a code, cashier login.
+  static Future<Map<String, dynamic>> pair(String code, String name, String installId) =>
+      public('/pair', {'code': code, 'name': name, 'install_id': installId});
+
+  static Future<Map<String, dynamic>> public(String path, Map<String, dynamic> body) async {
     try {
       final r = await http
           .post(
-            Uri.parse('$apiBase/v1/app/pair'),
+            Uri.parse('$apiBase/v1/app$path'),
             headers: {'Content-Type': 'application/json'},
-            body: jsonEncode({'code': code, 'name': name}),
+            body: jsonEncode(body),
           )
-          .timeout(const Duration(seconds: 15));
+          .timeout(const Duration(seconds: 20));
       return _decode(r);
     } on ApiError {
       rethrow;
@@ -96,6 +102,7 @@ class Api {
       '${m['code'] ?? 'error'}',
       '${m['message'] ?? 'HTTP ${r.statusCode}'}',
       '${(body is Map ? body['request_id'] : null) ?? r.headers['x-request-id'] ?? ''}',
+      m,
     );
   }
 }

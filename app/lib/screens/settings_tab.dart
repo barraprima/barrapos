@@ -100,7 +100,7 @@ class _SettingsTabState extends State<SettingsTab> {
               _Item(
                 icon: Icons.person_outline,
                 title: 'Kasir aktif: ${s.staffName ?? '-'}',
-                sub: 'Ganti kasir pakai PIN',
+                sub: 'Keluar supaya kasir lain bisa masuk',
                 onTap: s.signOut,
               ),
               const _Item(icon: Icons.sell_outlined, title: 'Paket Basic', sub: 'Rp49.000 / outlet / bulan'),

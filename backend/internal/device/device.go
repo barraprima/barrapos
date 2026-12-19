@@ -109,7 +109,7 @@ type Paired struct {
 
 // Pair uses a pairing code and returns the device's long-lived refresh
 // token. Only its hash is stored.
-func (s *Service) Pair(ctx context.Context, code, name string) (Paired, error) {
+func (s *Service) Pair(ctx context.Context, code, name, installID string) (Paired, error) {
 	if name == "" {
 		name = "Perangkat"
 	}
@@ -130,8 +130,8 @@ func (s *Service) Pair(ctx context.Context, code, name string) (Paired, error) {
 			return err
 		}
 		_, err = tx.Exec(ctx, `
-			insert into device.device (id, business_id, outlet_id, name, mode, refresh_token_hash)
-			values ($1, $2, $3, $4, $5, $6)`, out.DeviceID, out.BusinessID, out.OutletID, name, out.Mode, hash)
+			insert into device.device (id, business_id, outlet_id, name, mode, refresh_token_hash, install_id)
+			values ($1, $2, $3, $4, $5, $6, nullif($7, ''))`, out.DeviceID, out.BusinessID, out.OutletID, name, out.Mode, hash, installID)
 		return err
 	})
 	return out, err
@@ -291,4 +291,52 @@ func newRefreshToken() (token string, hash []byte, err error) {
 	token = "drt_" + base64.RawURLEncoding.EncodeToString(raw)
 	sum := sha256.Sum256([]byte(token))
 	return token, sum[:], nil
+}
+
+// Registered is a device created or reused for an app installation.
+type Registered struct {
+	DeviceID     string `json:"device_id"`
+	BusinessID   string `json:"business_id"`
+	OutletID     string `json:"outlet_id"`
+	RefreshToken string `json:"refresh_token"`
+}
+
+// EnsureForInstall gives an app installation a cashier device at an
+// outlet, without a pairing code: used when a cashier logs in with email
+// and password (the login is the authorisation). The installation's
+// device at that outlet is reused with a new refresh token; a device of
+// the same installation at another outlet is revoked.
+func (s *Service) EnsureForInstall(ctx context.Context, businessID, outletID, installID, name string) (Registered, error) {
+	if installID == "" || len(installID) > 64 {
+		return Registered{}, httpx.BadRequest("install_id is required")
+	}
+	if name == "" {
+		name = "HP kasir"
+	}
+	refresh, hash, err := newRefreshToken()
+	if err != nil {
+		return Registered{}, err
+	}
+	out := Registered{BusinessID: businessID, OutletID: outletID, RefreshToken: refresh}
+	err = db.InTx(ctx, s.pool, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, `update device.device set revoked_at = now()
+			where install_id = $1 and revoked_at is null and outlet_id <> $2`, installID, outletID); err != nil {
+			return err
+		}
+		err := tx.QueryRow(ctx, `update device.device set refresh_token_hash = $3
+			where install_id = $1 and outlet_id = $2 and revoked_at is null returning id`,
+			installID, outletID, hash).Scan(&out.DeviceID)
+		if err == nil {
+			return nil
+		}
+		if !db.IsNoRows(err) {
+			return err
+		}
+		out.DeviceID = ids.New("dev")
+		_, err = tx.Exec(ctx, `
+			insert into device.device (id, business_id, outlet_id, name, mode, refresh_token_hash, install_id)
+			values ($1, $2, $3, $4, 'cashier', $5, $6)`, out.DeviceID, businessID, outletID, name, hash, installID)
+		return err
+	})
+	return out, err
 }

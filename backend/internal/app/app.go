@@ -90,6 +90,7 @@ func Build(cfg config.Config, pool *pgxpool.Pool, runJobs bool, opts Options) (*
 	a.Staff = staff.NewService(pool, a.Tenant)
 	a.Ledger = ledger.NewService(pool, a.Tenant, a.Staff)
 	a.Staff.SetCashTotals(a.Ledger)
+	a.Staff.SetLoginDeps(deviceRegistrar{a.Devices}, outletAdapter{a.Tenant})
 
 	// payments publishes PaymentConfirmed; subscribers, in the same
 	// transaction: ledger records it, push queues the announcement.
@@ -143,7 +144,8 @@ func (a *App) RegisterAPI(e *echo.Echo) {
 		}))
 	}
 	app := e.Group("/v1/app")
-	a.Devices.RegisterApp(app) // pair, token: no device auth yet
+	a.Devices.RegisterApp(app)  // pair, token: no device auth yet
+	a.Staff.RegisterPublic(app) // cashier email + password login
 	dev := app.Group("", a.deviceAuth)
 	dev.GET("/me", a.deviceMe)
 	a.Staff.RegisterDevice(dev)
@@ -256,6 +258,18 @@ func (o outletAdapter) LookupOutlet(ctx context.Context, id string) (device.Outl
 func (o outletAdapter) LookupPaymentOutlet(ctx context.Context, id string) (payments.Outlet, error) {
 	out, err := o.t.GetOutlet(ctx, id)
 	return payments.Outlet{ID: out.ID, BusinessID: out.BusinessID, SettlementMode: out.SettlementMode}, err
+}
+
+func (o outletAdapter) OutletName(ctx context.Context, id string) (string, error) {
+	out, err := o.t.GetOutlet(ctx, id)
+	return out.Name, err
+}
+
+type deviceRegistrar struct{ d *device.Service }
+
+func (r deviceRegistrar) EnsureForInstall(ctx context.Context, businessID, outletID, installID, name string) (string, string, error) {
+	reg, err := r.d.EnsureForInstall(ctx, businessID, outletID, installID, name)
+	return reg.DeviceID, reg.RefreshToken, err
 }
 
 type deviceAdapter struct{ d *device.Service }

@@ -34,7 +34,7 @@ class MainActivity : FlutterActivity() {
                 "setCredentials" -> {
                     store.setCredentials(call.argument<String>("api_base")!!, call.argument<String>("device_id")!!,
                         call.argument<String>("refresh_token")!!)
-                    SoundboxService.start(this)
+                    SoundboxService.start(this, SoundboxService.ACTION_RECONNECT)
                     result.success(null)
                 }
                 "accessToken" -> io.execute {

@@ -43,7 +43,7 @@ class _OpenShiftScreenState extends State<OpenShiftScreen> {
             ),
           ],
         ),
-        actions: [TextButton(onPressed: s.signOut, child: const Text('Ganti kasir'))],
+        actions: [TextButton(onPressed: s.signOut, child: const Text('Keluar'))],
       ),
       body: SafeArea(
         child: Padding(
