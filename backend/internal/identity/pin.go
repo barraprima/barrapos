@@ -78,10 +78,6 @@ func (s *Service) PeopleAt(ctx context.Context, businessID, outletID string) ([]
 		if !sc.AllOutlets && !slices.Contains(sc.OutletIDs, outletID) {
 			continue
 		}
-		has, err := s.HasPIN(ctx, m.UserID)
-		if err != nil {
-			return nil, err
-		}
 		name := m.Name
 		if name == "" {
 			name = m.Email
@@ -89,7 +85,7 @@ func (s *Service) PeopleAt(ctx context.Context, businessID, outletID string) ([]
 		if name == "" {
 			name = m.Phone
 		}
-		out = append(out, Person{UserID: m.UserID, Name: name, Role: m.Role, HasPIN: has})
+		out = append(out, Person{UserID: m.UserID, Name: name, Role: m.Role, HasPIN: m.HasPIN})
 	}
 	return out, nil
 }

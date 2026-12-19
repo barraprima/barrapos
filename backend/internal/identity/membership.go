@@ -28,6 +28,7 @@ type Membership struct {
 	Email          string    `json:"email,omitempty"`
 	Name           string    `json:"name"`
 	Disabled       bool      `json:"disabled"`
+	HasPIN         bool      `json:"has_pin"`
 	BusinessID     string    `json:"business_id"`
 	Role           string    `json:"role"`
 	ScopeGroupIDs  []string  `json:"scope_group_ids"`
@@ -124,7 +125,7 @@ func allAllowed(sc access.Scope, outlets []string) bool {
 
 func (s *Service) listMembers(ctx context.Context, where string, arg string) ([]Membership, error) {
 	rows, err := s.pool.Query(ctx, `
-		select m.id, m.user_id, coalesce(u.phone, ''), coalesce(u.email, ''), u.name, m.disabled_at is not null,
+		select m.id, m.user_id, coalesce(u.phone, ''), coalesce(u.email, ''), u.name, m.disabled_at is not null, u.pin_hash is not null,
 		       m.business_id, m.role, m.scope_group_ids, m.scope_outlet_ids, m.created_at
 		from identity.membership m join identity.user_account u on u.id = m.user_id `+where+` order by m.created_at`, arg)
 	if err != nil {
@@ -132,7 +133,7 @@ func (s *Service) listMembers(ctx context.Context, where string, arg string) ([]
 	}
 	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (Membership, error) {
 		var m Membership
-		err := r.Scan(&m.ID, &m.UserID, &m.Phone, &m.Email, &m.Name, &m.Disabled, &m.BusinessID, &m.Role, &m.ScopeGroupIDs, &m.ScopeOutletIDs, &m.CreatedAt)
+		err := r.Scan(&m.ID, &m.UserID, &m.Phone, &m.Email, &m.Name, &m.Disabled, &m.HasPIN, &m.BusinessID, &m.Role, &m.ScopeGroupIDs, &m.ScopeOutletIDs, &m.CreatedAt)
 		return m, err
 	})
 }
