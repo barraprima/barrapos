@@ -24,7 +24,9 @@ echo "==> copy stack files"
 scp -o StrictHostKeyChecking=accept-new ${SSH_OPTS:-} "$ROOT/deploy/compose.yml" "$ROOT/deploy/Caddyfile" "$HOST:/opt/barrapos/"
 
 echo "==> migrate and roll out"
-$SSH "$HOST" "cd /opt/barrapos && export BARRAPOS_TAG=$TAG && \
+# The tag goes into /opt/barrapos/.env so plain "docker compose ps/logs"
+# works on the server.
+$SSH "$HOST" "cd /opt/barrapos && sed -i '/^BARRAPOS_TAG=/d' .env && echo BARRAPOS_TAG=$TAG >> .env && \
   docker compose run --rm migrate && \
   docker compose up -d --wait --remove-orphans && \
   echo $TAG > current-tag && \
