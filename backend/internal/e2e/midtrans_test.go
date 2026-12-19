@@ -15,7 +15,10 @@ import (
 	"github.com/barraprima/barrapos/backend/internal/platform/config"
 )
 
-const midtransKey = "SB-Mid-server-e2e-key-0001"
+const (
+	midtransKey = "SB-Mid-server-e2e-key-0001"
+	midtransSig = "e2e-signature-secret"
+)
 
 // fakeMidtrans answers the Core API calls BarraPOS makes.
 type fakeMidtrans struct {
@@ -156,16 +159,30 @@ func TestMidtrans(t *testing.T) {
 		}
 	})
 
+	t.Run("signature secret key replaces the server key for notifications", func(t *testing.T) {
+		e.call(http.MethodPut, base+"/payment-accounts/"+accountID+"/signature-key", owner, map[string]string{"signature_secret_key": midtransSig}, http.StatusNoContent)
+		list := e.call(http.MethodGet, base+"/payment-accounts", owner, nil, http.StatusOK)["items"].([]any)
+		if list[0].(map[string]any)["has_signature_key"] != true {
+			t.Fatalf("accounts %v", list)
+		}
+		if code, _ := e.midtransNotify(accountID, midtransKey, "pin_none", "mt-none", "pending", "1000.00", ""); code != http.StatusUnauthorized {
+			t.Fatalf("server-key signed notification: status %d, want 401", code)
+		}
+		if code, _ := e.midtransNotify(accountID, midtransSig, "pin_none", "mt-none", "pending", "1000.00", ""); code != http.StatusOK {
+			t.Fatalf("signature-key signed notification: status %d", code)
+		}
+	})
+
 	t.Run("static QRIS settlement announces on the QR's outlet", func(t *testing.T) {
 		e.call(http.MethodPost, base+"/static-qrs", owner, map[string]any{"account_id": accountID, "provider_qr_ref": "KASIR-1", "scope": "outlet", "outlet_id": tebet}, http.StatusCreated)
-		e.midtransNotify(accountID, midtransKey, "GP-STATIC-1", "mt-static-1", "settlement", "15000.00", "KASIR-1")
+		e.midtransNotify(accountID, midtransSig, "GP-STATIC-1", "mt-static-1", "settlement", "15000.00", "KASIR-1")
 		d := phone.delivery(5 * time.Second)
 		if d["method"] != "qris_static" || d["amount"].(float64) != 15000 {
 			t.Fatalf("delivery %v", d)
 		}
 		phone.ack(d)
 		// No reference sent, but the account has one static QR: still matched.
-		e.midtransNotify(accountID, midtransKey, "GP-STATIC-2", "mt-static-2", "settlement", "8000.00", "")
+		e.midtransNotify(accountID, midtransSig, "GP-STATIC-2", "mt-static-2", "settlement", "8000.00", "")
 		phone.ack(phone.delivery(5 * time.Second))
 	})
 

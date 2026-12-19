@@ -33,7 +33,9 @@ import (
 //     order exists first; Midtrans sends a settlement notification per
 //     payment. merchant_cross_reference_id identifies the QR.
 //   - Notification signature: SHA512(order_id + status_code +
-//     gross_amount + ServerKey), hex.
+//     gross_amount + Signature Secret Key), hex. The Signature Secret Key
+//     is its own key under Settings > Access Keys; older accounts sign
+//     with the Server Key, used when no signature key is stored.
 //
 // Docs: https://docs.midtrans.com/reference/qris,
 // https://docs.midtrans.com/docs/https-notification-webhooks
@@ -110,14 +112,21 @@ func MidtransSignature(orderID, statusCode, grossAmount, serverKey string) strin
 }
 
 func (Midtrans) VerifyWebhook(c *Credentials, _ http.Header, body []byte) error {
-	if c == nil || c.ServerKey == "" {
+	if c == nil {
+		return ErrBadSignature
+	}
+	key := c.SignatureKey
+	if key == "" {
+		key = c.ServerKey
+	}
+	if key == "" {
 		return ErrBadSignature
 	}
 	var n midtransNotification
 	if err := json.Unmarshal(body, &n); err != nil || n.SignatureKey == "" {
 		return ErrBadSignature
 	}
-	want := MidtransSignature(n.OrderID, n.StatusCode, n.GrossAmount, c.ServerKey)
+	want := MidtransSignature(n.OrderID, n.StatusCode, n.GrossAmount, key)
 	if subtle.ConstantTimeCompare([]byte(strings.ToLower(n.SignatureKey)), []byte(want)) != 1 {
 		return ErrBadSignature
 	}

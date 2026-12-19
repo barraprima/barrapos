@@ -42,6 +42,9 @@ type Credentials struct {
 	Environment string // sandbox or production
 	MerchantID  string
 	ServerKey   string
+	// SignatureKey verifies notifications (Midtrans "Signature Secret
+	// Key"). Empty = the provider signs with the Server Key.
+	SignatureKey string
 }
 
 // Provider is one payment aggregator.

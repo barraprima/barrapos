@@ -36,6 +36,14 @@ func TestMidtransWebhook(t *testing.T) {
 	if err := m.VerifyWebhook(nil, nil, body); err != ErrBadSignature {
 		t.Fatal("verified without credentials")
 	}
+	// With a Signature Secret Key stored, only that key verifies.
+	signed := notification("pin_x", "settlement", "200", "1000.00", "sig-secret")
+	if err := m.VerifyWebhook(&Credentials{ServerKey: testKey, SignatureKey: "sig-secret"}, nil, signed); err != nil {
+		t.Fatalf("signature key: %v", err)
+	}
+	if err := m.VerifyWebhook(&Credentials{ServerKey: testKey, SignatureKey: "sig-secret"}, nil, body); err != ErrBadSignature {
+		t.Fatal("server-key signature accepted although a signature key is stored")
+	}
 	ev, err := m.ParseWebhook(body)
 	if err != nil {
 		t.Fatal(err)

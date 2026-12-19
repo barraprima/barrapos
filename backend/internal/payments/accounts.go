@@ -29,6 +29,7 @@ type Account struct {
 	Environment     string    `json:"environment"`
 	MerchantID      string    `json:"merchant_id"`
 	KeyHint         string    `json:"key_hint"`
+	HasSignatureKey bool      `json:"has_signature_key"`
 	NotificationURL string    `json:"notification_url,omitempty"`
 	CreatedAt       time.Time `json:"created_at"`
 }
@@ -55,7 +56,10 @@ type NewAccount struct {
 	Environment string `json:"environment"`
 	MerchantID  string `json:"merchant_id"`
 	ServerKey   string `json:"server_key"`
-	OutletID    string `json:"outlet_id"`
+	// SignatureSecretKey verifies Midtrans notifications (Settings >
+	// Access Keys). Optional for accounts that sign with the Server Key.
+	SignatureSecretKey string `json:"signature_secret_key"`
+	OutletID           string `json:"outlet_id"`
 }
 
 // Connect checks the keys with the aggregator and saves the account.
@@ -98,10 +102,15 @@ func (s *Accounts) Connect(ctx context.Context, businessID string, in NewAccount
 	if err != nil {
 		return Account{}, err
 	}
+	sigSealed, err := s.sealSignature(a.ID, in.SignatureSecretKey)
+	if err != nil {
+		return Account{}, err
+	}
+	a.HasSignatureKey = sigSealed != nil
 	err = s.pool.QueryRow(ctx, `
-		insert into payments.provider_account (id, business_id, outlet_id, provider, environment, merchant_id, server_key_enc, key_hint)
-		values ($1, $2, nullif($3, ''), $4, $5, $6, $7, $8) returning created_at`,
-		a.ID, a.BusinessID, a.OutletID, a.Provider, a.Environment, a.MerchantID, sealed, a.KeyHint).Scan(&a.CreatedAt)
+		insert into payments.provider_account (id, business_id, outlet_id, provider, environment, merchant_id, server_key_enc, key_hint, signature_key_enc)
+		values ($1, $2, nullif($3, ''), $4, $5, $6, $7, $8, $9) returning created_at`,
+		a.ID, a.BusinessID, a.OutletID, a.Provider, a.Environment, a.MerchantID, sealed, a.KeyHint, sigSealed).Scan(&a.CreatedAt)
 	var pgErr *pgconn.PgError
 	if errors.As(err, &pgErr) && pgErr.Code == "23505" {
 		return Account{}, httpx.NewError(http.StatusConflict, "conflict", "a payment account is already connected here; disconnect it first")
@@ -111,6 +120,36 @@ func (s *Accounts) Connect(ctx context.Context, businessID string, in NewAccount
 	}
 	s.decorate(&a)
 	return a, nil
+}
+
+func sigAAD(id string) []byte { return []byte(id + ":signature") }
+
+func (s *Accounts) sealSignature(id, key string) ([]byte, error) {
+	key = strings.TrimSpace(key)
+	if key == "" {
+		return nil, nil
+	}
+	if len(key) > 200 {
+		return nil, httpx.BadRequest("signature_secret_key is too long")
+	}
+	return s.box.Seal([]byte(key), sigAAD(id))
+}
+
+// SetSignatureKey stores or replaces the notification signature key.
+func (s *Accounts) SetSignatureKey(ctx context.Context, businessID, id, key string) error {
+	if strings.TrimSpace(key) == "" {
+		return httpx.BadRequest("signature_secret_key is required")
+	}
+	sealed, err := s.sealSignature(id, key)
+	if err != nil {
+		return err
+	}
+	tag, err := s.pool.Exec(ctx, `update payments.provider_account set signature_key_enc = $3
+		where id = $1 and business_id = $2 and disabled_at is null`, id, businessID, sealed)
+	if err == nil && tag.RowsAffected() == 0 {
+		return httpx.ErrNotFound
+	}
+	return err
 }
 
 func hint(key string) string {
@@ -128,7 +167,7 @@ func (s *Accounts) decorate(a *Account) {
 
 func (s *Accounts) List(ctx context.Context, businessID string) ([]Account, error) {
 	rows, err := s.pool.Query(ctx, `
-		select id, business_id, coalesce(outlet_id, ''), provider, environment, merchant_id, key_hint, created_at
+		select id, business_id, coalesce(outlet_id, ''), provider, environment, merchant_id, key_hint, signature_key_enc is not null, created_at
 		from payments.provider_account where business_id = $1 and disabled_at is null order by created_at`, businessID)
 	if err != nil {
 		return nil, err
@@ -137,7 +176,7 @@ func (s *Accounts) List(ctx context.Context, businessID string) ([]Account, erro
 	out := []Account{}
 	for rows.Next() {
 		var a Account
-		if err := rows.Scan(&a.ID, &a.BusinessID, &a.OutletID, &a.Provider, &a.Environment, &a.MerchantID, &a.KeyHint, &a.CreatedAt); err != nil {
+		if err := rows.Scan(&a.ID, &a.BusinessID, &a.OutletID, &a.Provider, &a.Environment, &a.MerchantID, &a.KeyHint, &a.HasSignatureKey, &a.CreatedAt); err != nil {
 			return nil, err
 		}
 		s.decorate(&a)
@@ -162,11 +201,12 @@ func (s *Accounts) Credentials(ctx context.Context, provider, id string) (*Crede
 	var (
 		businessID string
 		sealed     []byte
+		sigSealed  []byte
 		c          = &Credentials{AccountID: id}
 	)
-	err := s.pool.QueryRow(ctx, `select business_id, environment, merchant_id, server_key_enc
+	err := s.pool.QueryRow(ctx, `select business_id, environment, merchant_id, server_key_enc, signature_key_enc
 		from payments.provider_account where id = $1 and provider = $2`, id, provider).
-		Scan(&businessID, &c.Environment, &c.MerchantID, &sealed)
+		Scan(&businessID, &c.Environment, &c.MerchantID, &sealed, &sigSealed)
 	if err != nil {
 		return nil, "", err
 	}
@@ -175,6 +215,13 @@ func (s *Accounts) Credentials(ctx context.Context, provider, id string) (*Crede
 		return nil, "", err
 	}
 	c.ServerKey = string(key)
+	if sigSealed != nil {
+		sig, err := s.box.Open(sigSealed, sigAAD(id))
+		if err != nil {
+			return nil, "", err
+		}
+		c.SignatureKey = string(sig)
+	}
 	return c, businessID, nil
 }
 
@@ -230,6 +277,23 @@ func (s *Accounts) RegisterBusiness(g *echo.Group) {
 			return err
 		}
 		return c.JSON(http.StatusCreated, a)
+	})
+	g.PUT("/payment-accounts/:id/signature-key", func(c echo.Context) error {
+		ctx := c.Request().Context()
+		sc, err := access.RequireAdmin(ctx)
+		if err != nil {
+			return err
+		}
+		var in struct {
+			Key string `json:"signature_secret_key"`
+		}
+		if err := c.Bind(&in); err != nil {
+			return httpx.BadRequest("invalid JSON body")
+		}
+		if err := s.SetSignatureKey(ctx, sc.BusinessID, c.Param("id"), in.Key); err != nil {
+			return err
+		}
+		return c.NoContent(http.StatusNoContent)
 	})
 	g.DELETE("/payment-accounts/:id", func(c echo.Context) error {
 		ctx := c.Request().Context()
