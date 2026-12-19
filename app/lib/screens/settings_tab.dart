@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../core/native.dart';
 import '../core/session.dart';
 import '../ui/theme.dart';
+import '../ui/widgets.dart';
 import 'health_screen.dart';
 
 class SettingsTab extends StatefulWidget {
@@ -101,7 +102,7 @@ class _SettingsTabState extends State<SettingsTab> {
                 icon: Icons.person_outline,
                 title: 'Kasir aktif: ${s.staffName ?? '-'}',
                 sub: 'Keluar supaya kasir lain bisa masuk',
-                onTap: s.signOut,
+                onTap: () => confirmSignOut(context, s.signOut, s.staffName),
               ),
               const _Item(icon: Icons.sell_outlined, title: 'Paket Basic', sub: 'Rp49.000 / outlet / bulan'),
             ]),

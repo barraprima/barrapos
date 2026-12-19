@@ -69,7 +69,10 @@ class _ShiftTabState extends State<ShiftTab> {
                   },
                 ),
                 const SizedBox(height: 12),
-                OutlineBtn(label: 'Keluar (ganti kasir)', onPressed: s.signOut),
+                OutlineBtn(
+                  label: 'Keluar (ganti kasir)',
+                  onPressed: () => confirmSignOut(context, s.signOut, s.staffName),
+                ),
                 const SizedBox(height: 8),
                 const Text(
                   'Ganti kasir tidak menutup shift. Uang di laci tetap tercatat di shift ini.',
