@@ -127,6 +127,7 @@ type Device struct {
 type Cashier struct {
 	SessionID string
 	MemberID  string
+	UserID    string // the account behind the POS profile
 	Name      string
 	Role      string // role at sign-in
 }

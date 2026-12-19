@@ -175,6 +175,11 @@ func (a *App) RegisterAPI(e *echo.Echo) {
 	a.Catalog.RegisterCashier(cashier)
 	a.Orders.RegisterCashier(cashier)
 	cashier.POST("/kitchen/pairing-codes", a.kitchenPairing)
+	// Owners and managers manage products and tables from the app with the
+	// same rules as the portal: their membership scope, not the device.
+	manage := cashier.Group("/manage", a.posScope)
+	a.Catalog.RegisterBusiness(manage)
+	a.Orders.RegisterBusiness(manage)
 
 	a.Identity.RegisterAuth(e.Group("/v1/auth"), identity.CookieSettings{Domain: a.Cfg.CookieDomain, Secure: a.Cfg.Env != "dev"})
 	portal := e.Group("/v1/portal", a.Identity.SessionMiddleware)
@@ -246,6 +251,25 @@ func kitchenGuard(next echo.HandlerFunc) echo.HandlerFunc {
 			return next(c)
 		}
 		return httpx.NewError(http.StatusForbidden, "kitchen_device", "this is a kitchen screen")
+	}
+}
+
+// posScope gives a signed-in owner or manager on the POS their portal
+// scope for this business. Cashiers get 403 (they cannot manage).
+func (a *App) posScope(next echo.HandlerFunc) echo.HandlerFunc {
+	return func(c echo.Context) error {
+		ctx := c.Request().Context()
+		dev, _ := access.DeviceFrom(ctx)
+		cashier, ok := access.CashierFrom(ctx)
+		if !ok || cashier.UserID == "" || !cashier.Manages() {
+			return httpx.NewError(http.StatusForbidden, "managers_only", "only owners and managers can change this")
+		}
+		sc, err := a.Identity.ResolveScope(ctx, cashier.UserID, dev.BusinessID)
+		if err != nil {
+			return err
+		}
+		c.SetRequest(c.Request().WithContext(access.WithScope(ctx, sc)))
+		return next(c)
 	}
 }
 

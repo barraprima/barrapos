@@ -82,3 +82,31 @@ func TestKitchenScreen(t *testing.T) {
 	e.app(http.MethodPost, path, kitchen, "", map[string]any{"status": "ready"}, http.StatusOK) // undo
 	e.app(http.MethodPost, path, kitchen, "", map[string]any{"status": "served"}, http.StatusOK)
 }
+
+// Owners manage products and tables from the app; cashiers cannot.
+func TestManageFromApp(t *testing.T) {
+	e := setup(t)
+	_, out := e.auth("/signup", map[string]string{"name": "Sari", "email": "sari@kopi.test", "password": "pemilik-sari"})
+	owner := out["token"].(string)
+	biz := e.call(http.MethodPost, "/v1/portal/businesses", owner, map[string]string{"name": "Kopi Senja"}, http.StatusCreated)["id"].(string)
+	base := "/v1/portal/businesses/" + biz
+	tebet := e.call(http.MethodPost, base+"/outlets", owner, map[string]string{"name": "Tebet"}, http.StatusCreated)["id"].(string)
+	code, login := e.login(map[string]any{"email": "sari@kopi.test", "password": "pemilik-sari", "install_id": "pos-1", "outlet_id": tebet})
+	if code != http.StatusOK {
+		t.Fatalf("login %d", code)
+	}
+	pos := e.call(http.MethodPost, "/v1/app/token", "", map[string]string{"refresh_token": login["refresh_token"].(string)}, http.StatusOK)["access_token"].(string)
+	staffTok := login["staff_token"].(string)
+
+	cat := e.app(http.MethodPost, "/manage/categories", pos, staffTok, map[string]any{"name": "Kopi", "sort": 1}, http.StatusCreated)["id"].(string)
+	item := e.app(http.MethodPost, "/manage/items", pos, staffTok, map[string]any{"category_id": cat, "name": "Americano", "base_price": 20000}, http.StatusCreated)["id"].(string)
+	e.app(http.MethodPut, "/manage/items/"+item, pos, staffTok, map[string]any{"category_id": cat, "name": "Americano", "base_price": 21000}, http.StatusNoContent)
+	m := e.app(http.MethodGet, "/manage/menu?outlet_id="+tebet, pos, staffTok, nil, http.StatusOK)
+	if it := m["items"].([]any)[0].(map[string]any); it["base_price"].(float64) != 21000 {
+		t.Fatalf("menu %v", m)
+	}
+	e.app(http.MethodPut, "/manage/outlets/"+tebet+"/tables", pos, staffTok, map[string]any{"labels": []string{"Meja 1"}}, http.StatusOK)
+
+	rinaDev, rina, _ := e.cashierLogin(owner, base, "Rina", tebet)
+	e.app(http.MethodPost, "/manage/items", rinaDev, rina, map[string]any{"name": "X", "base_price": 1}, http.StatusForbidden)
+}
