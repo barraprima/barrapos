@@ -68,11 +68,13 @@ func TestCashierShiftAndLedger(t *testing.T) {
 	base := "/v1/portal/businesses/" + biz
 	tebet := e.call(http.MethodPost, base+"/outlets", owner, map[string]string{"name": "Tebet", "business_day_cutoff": "04:00"}, http.StatusCreated)["id"].(string)
 	kemang := e.call(http.MethodPost, base+"/outlets", owner, map[string]string{"name": "Kemang"}, http.StatusCreated)["id"].(string)
-	e.call(http.MethodPost, base+"/static-qrs", owner, map[string]any{"provider": "sandbox", "provider_qr_ref": "QR-L-TEBET", "scope": "outlet", "outlet_id": tebet}, http.StatusCreated)
-	e.call(http.MethodPost, base+"/static-qrs", owner, map[string]any{"provider": "sandbox", "provider_qr_ref": "QR-L-BIZ", "scope": "business", "announce_outlet_ids": []string{tebet, kemang}}, http.StatusCreated)
-	if qs := e.call(http.MethodGet, base+"/static-qrs", owner, nil, http.StatusOK)["items"].([]any); len(qs) != 2 {
-		t.Fatalf("static QR list has %d items", len(qs))
+	e.opsCall(http.MethodPost, "/businesses/"+biz+"/static-qrs", map[string]any{"provider": "sandbox", "provider_qr_ref": "QR-L-TEBET", "scope": "outlet", "outlet_id": tebet}, http.StatusCreated)
+	e.opsCall(http.MethodPost, "/businesses/"+biz+"/static-qrs", map[string]any{"provider": "sandbox", "provider_qr_ref": "QR-L-BIZ", "scope": "business", "announce_outlet_ids": []string{tebet, kemang}}, http.StatusCreated)
+	qris := e.call(http.MethodGet, base+"/qris", owner, nil, http.StatusOK)
+	if st := qris["stickers"].([]any); len(st) != 2 || st[0].(map[string]any)["provider"] != nil {
+		t.Fatalf("portal QRIS status %v", qris)
 	}
+	e.call(http.MethodPost, base+"/static-qrs", owner, map[string]any{"provider": "sandbox", "provider_qr_ref": "QR-X", "scope": "outlet", "outlet_id": tebet}, http.StatusNotFound) // owners never register provider QRs
 
 	e.call(http.MethodPost, base+"/members", owner, map[string]any{"name": "X", "email": "x@kopi.test", "password": "123", "role": "cashier", "outlet_ids": []string{tebet}}, http.StatusBadRequest)
 	e.addCashier(owner, base, "Budi", "budi@kopi.test", kemang)

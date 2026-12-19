@@ -122,7 +122,8 @@ func TestPortalAccessScope(t *testing.T) {
 		if len(got) != 1 || got[0] != bandung {
 			t.Fatalf("outlet manager outlets = %v", got)
 		}
-		e.call(http.MethodPost, base+"/static-qrs", outletMgr, map[string]any{"provider": "sandbox", "provider_qr_ref": "QR-X", "scope": "outlet", "outlet_id": bandung}, http.StatusForbidden)
+		// QRIS status is visible; stickers are limited to the manager's outlet.
+		e.call(http.MethodGet, base+"/qris", outletMgr, nil, http.StatusOK)
 	})
 
 	t.Run("new outlet added to a group joins the area manager's scope", func(t *testing.T) {
@@ -141,7 +142,7 @@ func TestPortalAccessScope(t *testing.T) {
 		e.call(http.MethodGet, base+"/outlets", other, nil, http.StatusForbidden)
 		// The owner of business 1 cannot reach business 2's outlet through business 1.
 		e.call(http.MethodPost, base+"/outlets/"+out2+"/pairing-codes", owner, map[string]string{}, http.StatusNotFound)
-		e.call(http.MethodPost, base+"/static-qrs", owner, map[string]any{"provider": "sandbox", "provider_qr_ref": "QR-Y", "scope": "outlet", "outlet_id": out2}, http.StatusBadRequest)
+		e.opsCall(http.MethodPost, "/businesses/"+biz+"/static-qrs", map[string]any{"provider": "sandbox", "provider_qr_ref": "QR-Y", "scope": "outlet", "outlet_id": out2}, http.StatusBadRequest)
 	})
 
 	t.Run("session cookie works and logout ends the session", func(t *testing.T) {

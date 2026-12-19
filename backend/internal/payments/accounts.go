@@ -249,61 +249,95 @@ func (s *Accounts) ForOutlet(ctx context.Context, businessID, outletID string) (
 	return provider, c, err == nil, err
 }
 
-// RegisterBusiness adds portal routes (owner and admin only).
-func (s *Accounts) RegisterBusiness(g *echo.Group) {
-	g.GET("/payment-accounts", func(c echo.Context) error {
-		sc, err := access.RequireAdmin(c.Request().Context())
-		if err != nil {
-			return err
-		}
-		out, err := s.List(c.Request().Context(), sc.BusinessID)
+// RegisterOps adds the routes our team uses to connect a business's
+// payment account. Owners never handle provider keys: the portal only
+// shows whether QRIS is active (see RegisterStatus).
+func (s *Accounts) RegisterOps(g *echo.Group) {
+	g.GET("/businesses/:business_id/payment-accounts", func(c echo.Context) error {
+		out, err := s.List(c.Request().Context(), c.Param("business_id"))
 		if err != nil {
 			return err
 		}
 		return c.JSON(http.StatusOK, map[string]any{"items": out})
 	})
-	g.POST("/payment-accounts", func(c echo.Context) error {
-		ctx := c.Request().Context()
-		sc, err := access.RequireAdmin(ctx)
-		if err != nil {
-			return err
-		}
+	g.POST("/businesses/:business_id/payment-accounts", func(c echo.Context) error {
 		var in NewAccount
 		if err := c.Bind(&in); err != nil {
 			return httpx.BadRequest("invalid JSON body")
 		}
-		a, err := s.Connect(ctx, sc.BusinessID, in)
+		a, err := s.Connect(c.Request().Context(), c.Param("business_id"), in)
 		if err != nil {
 			return err
 		}
 		return c.JSON(http.StatusCreated, a)
 	})
-	g.PUT("/payment-accounts/:id/signature-key", func(c echo.Context) error {
-		ctx := c.Request().Context()
-		sc, err := access.RequireAdmin(ctx)
-		if err != nil {
-			return err
-		}
+	g.PUT("/businesses/:business_id/payment-accounts/:id/signature-key", func(c echo.Context) error {
 		var in struct {
 			Key string `json:"signature_secret_key"`
 		}
 		if err := c.Bind(&in); err != nil {
 			return httpx.BadRequest("invalid JSON body")
 		}
-		if err := s.SetSignatureKey(ctx, sc.BusinessID, c.Param("id"), in.Key); err != nil {
+		if err := s.SetSignatureKey(c.Request().Context(), c.Param("business_id"), c.Param("id"), in.Key); err != nil {
 			return err
 		}
 		return c.NoContent(http.StatusNoContent)
 	})
-	g.DELETE("/payment-accounts/:id", func(c echo.Context) error {
-		ctx := c.Request().Context()
-		sc, err := access.RequireAdmin(ctx)
-		if err != nil {
-			return err
-		}
-		if err := s.Disconnect(ctx, sc.BusinessID, c.Param("id")); err != nil {
+	g.DELETE("/businesses/:business_id/payment-accounts/:id", func(c echo.Context) error {
+		if err := s.Disconnect(c.Request().Context(), c.Param("business_id"), c.Param("id")); err != nil {
 			return err
 		}
 		return c.NoContent(http.StatusNoContent)
+	})
+}
+
+// QRISStatus is what the portal shows: provider-neutral, no keys.
+type QRISStatus struct {
+	// BusinessReady: dynamic QRIS works at central-settlement outlets.
+	BusinessReady bool `json:"business_ready"`
+	// ReadyOutlets: own-account outlets whose QRIS works.
+	ReadyOutlets []string      `json:"ready_outlet_ids"`
+	Stickers     []StickerQRIS `json:"stickers"`
+}
+
+type StickerQRIS struct {
+	ID                string   `json:"id"`
+	Label             string   `json:"label"`
+	Scope             string   `json:"scope"`
+	OutletID          string   `json:"outlet_id,omitempty"`
+	AnnounceOutletIDs []string `json:"announce_outlet_ids"`
+}
+
+// RegisterStatus adds GET /qris (portal, any manager role).
+func RegisterStatus(g *echo.Group, accounts *Accounts, qrs *StaticQRs) {
+	g.GET("/qris", func(c echo.Context) error {
+		ctx := c.Request().Context()
+		sc, err := access.MustScope(ctx)
+		if err != nil {
+			return err
+		}
+		list, err := accounts.List(ctx, sc.BusinessID)
+		if err != nil {
+			return err
+		}
+		st := QRISStatus{ReadyOutlets: []string{}, Stickers: []StickerQRIS{}}
+		for _, a := range list {
+			if a.OutletID == "" {
+				st.BusinessReady = true
+			} else {
+				st.ReadyOutlets = append(st.ReadyOutlets, a.OutletID)
+			}
+		}
+		stickers, err := qrs.List(ctx, sc.BusinessID)
+		if err != nil {
+			return err
+		}
+		for _, q := range stickers {
+			if q.Scope == "outlet" && !sc.Allows(q.OutletID) {
+				continue
+			}
+			st.Stickers = append(st.Stickers, StickerQRIS{ID: q.ID, Label: q.ProviderQRRef, Scope: q.Scope, OutletID: q.OutletID, AnnounceOutletIDs: q.AnnounceOutletIDs})
+		}
+		return c.JSON(http.StatusOK, st)
 	})
 }

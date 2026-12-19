@@ -62,8 +62,6 @@ export function friendly(err: unknown): string {
     invalid_login: "Email atau password salah.",
     login_locked: "Terlalu banyak percobaan salah. Tunggu 5 menit.",
     email_taken: "Email ini sudah dipakai.",
-    bad_keys: "Server Key ditolak Midtrans. Cek lagi key dan lingkungannya (sandbox/production).",
-    provider_unavailable: "Midtrans tidak bisa dihubungi. Coba lagi.",
     forbidden: "Anda tidak punya akses untuk ini.",
     pos_only: "Akun kasir hanya bisa dipakai di aplikasi BarraPOS di HP outlet.",
     shared_account: "Akun ini juga dipakai di usaha lain, jadi pemiliknya yang menggantinya sendiri.",
@@ -140,23 +138,4 @@ export type Shift = {
   counted_cash?: number;
   variance?: number;
   variance_reason?: string;
-};
-export type PaymentAccount = {
-  id: string;
-  outlet_id?: string;
-  provider: string;
-  environment: string;
-  merchant_id: string;
-  key_hint: string;
-  has_signature_key: boolean;
-  notification_url?: string;
-};
-export type StaticQR = {
-  id: string;
-  account_id?: string;
-  provider: string;
-  provider_qr_ref: string;
-  scope: string;
-  outlet_id?: string;
-  announce_outlet_ids: string[];
 };

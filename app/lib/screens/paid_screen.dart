@@ -98,7 +98,7 @@ class PaidScreen extends StatelessWidget {
                     SizedBox(width: 8),
                     Expanded(
                       child: Text(
-                        'Dana masuk ke rekening outlet sesuai jadwal pencairan Midtrans.',
+                        'Dana masuk ke rekening usaha sesuai jadwal pencairan.',
                         style: TextStyle(color: C.muted),
                       ),
                     ),

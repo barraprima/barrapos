@@ -78,8 +78,8 @@ export default function OutletPage() {
             <label className="field">
               <span>Uang QRIS masuk ke</span>
               <select value={form.settlement_mode} onChange={(e) => setForm({ ...form, settlement_mode: e.target.value })}>
-                <option value="central">Rekening pusat usaha (akun Midtrans yang sama)</option>
-                <option value="own_account">Rekening sendiri (akun Midtrans outlet ini)</option>
+                <option value="central">Rekening pusat usaha</option>
+                <option value="own_account">Rekening sendiri milik outlet ini</option>
               </select>
             </label>
             {error && <p className="error">{error}</p>}

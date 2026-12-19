@@ -103,13 +103,13 @@ func TestMidtrans(t *testing.T) {
 	base := "/v1/portal/businesses/" + biz
 	tebet := e.call(http.MethodPost, base+"/outlets", owner, map[string]string{"name": "Tebet"}, http.StatusCreated)["id"].(string)
 
-	e.call(http.MethodPost, base+"/payment-accounts", owner, map[string]string{"provider": "midtrans", "environment": "sandbox", "server_key": "SB-Mid-server-wrong-key"}, http.StatusUnprocessableEntity)
-	acct := e.call(http.MethodPost, base+"/payment-accounts", owner, map[string]string{"provider": "midtrans", "environment": "sandbox", "merchant_id": "G123", "server_key": midtransKey}, http.StatusCreated)
+	e.opsCall(http.MethodPost, "/businesses/"+biz+"/payment-accounts", map[string]string{"provider": "midtrans", "environment": "sandbox", "server_key": "SB-Mid-server-wrong-key"}, http.StatusUnprocessableEntity)
+	acct := e.opsCall(http.MethodPost, "/businesses/"+biz+"/payment-accounts", map[string]string{"provider": "midtrans", "environment": "sandbox", "merchant_id": "G123", "server_key": midtransKey}, http.StatusCreated)
 	accountID := acct["id"].(string)
 	if acct["notification_url"] != "https://hooks.barrapos.test/hooks/midtrans/"+accountID+"/payment" || acct["key_hint"] != "…0001" || acct["server_key"] != nil {
 		t.Fatalf("account %v", acct)
 	}
-	e.call(http.MethodPost, base+"/payment-accounts", owner, map[string]string{"provider": "midtrans", "environment": "sandbox", "server_key": midtransKey}, http.StatusConflict)
+	e.opsCall(http.MethodPost, "/businesses/"+biz+"/payment-accounts", map[string]string{"provider": "midtrans", "environment": "sandbox", "server_key": midtransKey}, http.StatusConflict)
 	var sealed []byte
 	_ = e.pool.QueryRow(e.ctx, `select server_key_enc from payments.provider_account where id = $1`, accountID).Scan(&sealed)
 	if len(sealed) == 0 || bytes.Contains(sealed, []byte(midtransKey)) {
@@ -158,8 +158,8 @@ func TestMidtrans(t *testing.T) {
 	})
 
 	t.Run("signature secret key replaces the server key for notifications", func(t *testing.T) {
-		e.call(http.MethodPut, base+"/payment-accounts/"+accountID+"/signature-key", owner, map[string]string{"signature_secret_key": midtransSig}, http.StatusNoContent)
-		list := e.call(http.MethodGet, base+"/payment-accounts", owner, nil, http.StatusOK)["items"].([]any)
+		e.opsCall(http.MethodPut, "/businesses/"+biz+"/payment-accounts/"+accountID+"/signature-key", map[string]string{"signature_secret_key": midtransSig}, http.StatusNoContent)
+		list := e.opsCall(http.MethodGet, "/businesses/"+biz+"/payment-accounts", nil, http.StatusOK)["items"].([]any)
 		if list[0].(map[string]any)["has_signature_key"] != true {
 			t.Fatalf("accounts %v", list)
 		}
@@ -172,7 +172,7 @@ func TestMidtrans(t *testing.T) {
 	})
 
 	t.Run("static QRIS settlement announces on the QR's outlet", func(t *testing.T) {
-		e.call(http.MethodPost, base+"/static-qrs", owner, map[string]any{"account_id": accountID, "provider_qr_ref": "KASIR-1", "scope": "outlet", "outlet_id": tebet}, http.StatusCreated)
+		e.opsCall(http.MethodPost, "/businesses/"+biz+"/static-qrs", map[string]any{"account_id": accountID, "provider_qr_ref": "KASIR-1", "scope": "outlet", "outlet_id": tebet}, http.StatusCreated)
 		e.midtransNotify(accountID, midtransSig, "GP-STATIC-1", "mt-static-1", "settlement", "15000.00", "KASIR-1")
 		d := phone.delivery(5 * time.Second)
 		if d["method"] != "qris_static" || d["amount"].(float64) != 15000 {

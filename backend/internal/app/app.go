@@ -168,8 +168,7 @@ func (a *App) RegisterAPI(e *echo.Echo) {
 	a.Tenant.RegisterBusiness(biz)
 	a.Identity.RegisterBusiness(biz, a.Tenant)
 	a.Devices.RegisterBusiness(biz)
-	a.StaticQRs.RegisterBusiness(biz)
-	a.Accounts.RegisterBusiness(biz)
+	payments.RegisterStatus(biz, a.Accounts, a.StaticQRs)
 	a.Staff.RegisterBusiness(biz)
 	a.Ledger.RegisterBusiness(biz)
 
@@ -177,6 +176,7 @@ func (a *App) RegisterAPI(e *echo.Echo) {
 	a.Tenant.RegisterOps(ops)
 	a.Devices.RegisterOps(ops)
 	a.StaticQRs.RegisterOps(ops)
+	a.Accounts.RegisterOps(ops)
 }
 
 // RegisterPush adds the device WebSocket.

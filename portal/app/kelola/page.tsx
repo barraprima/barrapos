@@ -7,7 +7,7 @@ import { isAdmin, useGuard } from "@/lib/session";
 
 const items = [
   { href: "/kelola/tim/", title: "Tim", sub: "Kasir dan manajer: email, password, peran, outlet", admin: false },
-  { href: "/kelola/pembayaran/", title: "Pembayaran QRIS", sub: "Hubungkan akun Midtrans dan QRIS stiker", admin: true },
+  { href: "/kelola/qris/", title: "QRIS", sub: "Status QRIS dan QRIS stiker per outlet", admin: false },
   { href: "/kelola/outlet/", title: "Outlet", sub: "Tambah outlet, jam tutup buku", admin: true },
   { href: "/kelola/perangkat/", title: "HP outlet", sub: "HP yang mengumumkan pembayaran", admin: false },
   { href: "/kelola/shift/", title: "Shift & selisih kas", sub: "Riwayat buka dan tutup shift", admin: false },
@@ -21,9 +21,9 @@ export default function KelolaPage() {
       <TopBar title="Kelola" sub={s.business.name} />
       <main className="page">
         <div className="alert info">
-          <b>Langkah awal:</b> 1) hubungkan akun Midtrans di <i>Pembayaran QRIS</i>, 2) tambahkan kasir di <i>Tim</i>, 3) kasir
-          masuk di aplikasi BarraPOS di HP outlet dengan email dan password-nya. Anda juga bisa masuk di aplikasi dengan
-          akun ini.
+          <b>Langkah awal:</b> 1) tambahkan kasir di <i>Tim</i>, 2) kasir masuk di aplikasi BarraPOS di HP outlet dengan
+          email dan password-nya, lalu buka shift. QRIS diaktifkan oleh tim BarraPOS (lihat <i>QRIS</i>). Anda juga bisa
+          masuk di aplikasi dengan akun ini.
         </div>
         <div className="card flush">
           {items

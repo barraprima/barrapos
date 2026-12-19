@@ -120,6 +120,19 @@ func (e *env) ops(path string, in any) map[string]any {
 	return e.do(req, http.StatusCreated)
 }
 
+// opsCall calls an ops route (our team, admin token) with any method.
+func (e *env) opsCall(method, path string, in any, want int) map[string]any {
+	e.t.Helper()
+	b, _ := json.Marshal(in)
+	if in == nil {
+		b = nil
+	}
+	req, _ := http.NewRequest(method, e.api.URL+"/v1/ops"+path, bytes.NewReader(b))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Authorization", "Bearer "+adminToken)
+	return e.do(req, want)
+}
+
 func (e *env) do(req *http.Request, want int) map[string]any {
 	e.t.Helper()
 	resp, err := http.DefaultClient.Do(req)
