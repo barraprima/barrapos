@@ -27,6 +27,8 @@ func ValidRole(r string) bool {
 type User struct {
 	ID    string
 	Phone string
+	Email string
+	Name  string
 }
 
 // Scope is what the user may see and do inside one business.

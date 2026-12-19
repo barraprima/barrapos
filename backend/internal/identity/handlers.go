@@ -47,11 +47,32 @@ func (s *Service) RegisterAuth(g *echo.Group, cookie CookieSettings) {
 		if err != nil {
 			return err
 		}
-		c.SetCookie(&http.Cookie{
-			Name: CookieName, Value: sess.Token, Path: "/", Domain: cookie.Domain,
-			Expires: sess.ExpiresAt, HttpOnly: true, Secure: cookie.Secure, SameSite: http.SameSiteLaxMode,
-		})
-		return c.JSON(http.StatusOK, sess)
+		return withCookie(c, cookie, sess, http.StatusOK)
+	})
+	g.POST("/signup", func(c echo.Context) error {
+		var in SignUp
+		if err := c.Bind(&in); err != nil {
+			return httpx.BadRequest("invalid JSON body")
+		}
+		sess, err := s.SignUpOwner(c.Request().Context(), in)
+		if err != nil {
+			return err
+		}
+		return withCookie(c, cookie, sess, http.StatusCreated)
+	})
+	g.POST("/login", func(c echo.Context) error {
+		var in struct {
+			Email    string `json:"email"`
+			Password string `json:"password"`
+		}
+		if err := c.Bind(&in); err != nil {
+			return httpx.BadRequest("invalid JSON body")
+		}
+		sess, err := s.LoginPassword(c.Request().Context(), in.Email, in.Password)
+		if err != nil {
+			return err
+		}
+		return withCookie(c, cookie, sess, http.StatusOK)
 	})
 	g.POST("/logout", func(c echo.Context) error {
 		if t := SessionToken(c.Request()); t != "" {
@@ -63,6 +84,14 @@ func (s *Service) RegisterAuth(g *echo.Group, cookie CookieSettings) {
 	})
 }
 
+func withCookie(c echo.Context, cookie CookieSettings, sess Session, status int) error {
+	c.SetCookie(&http.Cookie{
+		Name: CookieName, Value: sess.Token, Path: "/", Domain: cookie.Domain,
+		Expires: sess.ExpiresAt, HttpOnly: true, Secure: cookie.Secure, SameSite: http.SameSiteLaxMode,
+	})
+	return c.JSON(status, sess)
+}
+
 // RegisterPortal adds routes that need a session but no business scope.
 func (s *Service) RegisterPortal(g *echo.Group) {
 	g.GET("/me", func(c echo.Context) error {
@@ -71,7 +100,21 @@ func (s *Service) RegisterPortal(g *echo.Group) {
 		if err != nil {
 			return err
 		}
-		return c.JSON(http.StatusOK, map[string]any{"user_id": u.ID, "phone": u.Phone, "memberships": ms})
+		return c.JSON(http.StatusOK, map[string]any{"user_id": u.ID, "phone": u.Phone, "email": u.Email, "name": u.Name, "memberships": ms})
+	})
+	g.POST("/password", func(c echo.Context) error {
+		u, _ := access.UserFrom(c.Request().Context())
+		var in struct {
+			Current string `json:"current_password"`
+			New     string `json:"new_password"`
+		}
+		if err := c.Bind(&in); err != nil {
+			return httpx.BadRequest("invalid JSON body")
+		}
+		if err := s.ChangePassword(c.Request().Context(), u.ID, in.Current, in.New, SessionToken(c.Request())); err != nil {
+			return err
+		}
+		return c.NoContent(http.StatusNoContent)
 	})
 }
 

@@ -23,6 +23,7 @@ type Membership struct {
 	ID             string    `json:"id"`
 	UserID         string    `json:"user_id"`
 	Phone          string    `json:"phone,omitempty"`
+	Email          string    `json:"email,omitempty"`
 	BusinessID     string    `json:"business_id"`
 	Role           string    `json:"role"`
 	ScopeGroupIDs  []string  `json:"scope_group_ids"`
@@ -82,19 +83,23 @@ func (s *Service) Members(ctx context.Context) ([]Membership, error) {
 
 func (s *Service) listMembers(ctx context.Context, where string, arg string) ([]Membership, error) {
 	rows, err := s.pool.Query(ctx, `
-		select m.id, m.user_id, u.phone, m.business_id, m.role, m.scope_group_ids, m.scope_outlet_ids, m.created_at
+		select m.id, m.user_id, coalesce(u.phone, ''), coalesce(u.email, ''), m.business_id, m.role, m.scope_group_ids, m.scope_outlet_ids, m.created_at
 		from identity.membership m join identity.user_account u on u.id = m.user_id `+where+` order by m.created_at`, arg)
 	if err != nil {
 		return nil, err
 	}
 	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (Membership, error) {
 		var m Membership
-		err := r.Scan(&m.ID, &m.UserID, &m.Phone, &m.BusinessID, &m.Role, &m.ScopeGroupIDs, &m.ScopeOutletIDs, &m.CreatedAt)
+		err := r.Scan(&m.ID, &m.UserID, &m.Phone, &m.Email, &m.BusinessID, &m.Role, &m.ScopeGroupIDs, &m.ScopeOutletIDs, &m.CreatedAt)
 		return m, err
 	})
 }
 
+// NewMember adds a portal user to the business, by email (with a
+// password the owner sets, for a new account) or by phone (OTP).
 type NewMember struct {
+	Email     string   `json:"email"`
+	Password  string   `json:"password"`
 	Phone     string   `json:"phone"`
 	Role      string   `json:"role"`
 	GroupIDs  []string `json:"group_ids"`
@@ -130,17 +135,50 @@ func (s *Service) AddMember(ctx context.Context, scopes ScopeValidator, in NewMe
 	if err := scopes.ValidateScope(ctx, sc.BusinessID, in.GroupIDs, in.OutletIDs); err != nil {
 		return Membership{}, err
 	}
-	phone, err := NormalizePhone(in.Phone)
-	if err != nil {
-		return Membership{}, err
-	}
-	m := Membership{ID: ids.New("mem"), Phone: phone, BusinessID: sc.BusinessID, Role: in.Role,
+	m := Membership{ID: ids.New("mem"), BusinessID: sc.BusinessID, Role: in.Role,
 		ScopeGroupIDs: nonNil(in.GroupIDs), ScopeOutletIDs: nonNil(in.OutletIDs)}
+	var (
+		phone, email string
+		salt, hash   []byte
+	)
+	if in.Email != "" {
+		if email, err = NormalizeEmail(in.Email); err != nil {
+			return Membership{}, err
+		}
+		if in.Password != "" {
+			if err := checkPassword(in.Password); err != nil {
+				return Membership{}, err
+			}
+			if salt, hash, err = hashPassword(in.Password); err != nil {
+				return Membership{}, err
+			}
+		}
+		m.Email = email
+	} else {
+		if phone, err = NormalizePhone(in.Phone); err != nil {
+			return Membership{}, err
+		}
+		m.Phone = phone
+	}
 	err = db.InTx(ctx, s.pool, func(tx pgx.Tx) error {
-		err := tx.QueryRow(ctx, `
-			insert into identity.user_account (id, phone) values ($1, $2)
-			on conflict (phone) do update set phone = excluded.phone
-			returning id`, ids.New("usr"), phone).Scan(&m.UserID)
+		var err error
+		if email != "" {
+			// Existing account: link it. New account: needs a password.
+			err = tx.QueryRow(ctx, `select id from identity.user_account where lower(email) = $1`, email).Scan(&m.UserID)
+			if db.IsNoRows(err) {
+				if hash == nil {
+					return httpx.BadRequest("password is required for a new account")
+				}
+				m.UserID = ids.New("usr")
+				_, err = tx.Exec(ctx, `insert into identity.user_account (id, email, password_hash, password_salt) values ($1, $2, $3, $4)`,
+					m.UserID, email, hash, salt)
+			}
+		} else {
+			err = tx.QueryRow(ctx, `
+				insert into identity.user_account (id, phone) values ($1, $2)
+				on conflict (phone) do update set phone = excluded.phone
+				returning id`, ids.New("usr"), phone).Scan(&m.UserID)
+		}
 		if err != nil {
 			return err
 		}

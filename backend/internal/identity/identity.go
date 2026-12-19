@@ -139,7 +139,8 @@ type Session struct {
 	Token     string    `json:"token"`
 	ExpiresAt time.Time `json:"expires_at"`
 	UserID    string    `json:"user_id"`
-	Phone     string    `json:"phone"`
+	Phone     string    `json:"phone,omitempty"`
+	Email     string    `json:"email,omitempty"`
 	NewUser   bool      `json:"new_user"`
 }
 
@@ -202,10 +203,9 @@ func (s *Service) openSession(ctx context.Context, tx pgx.Tx, userID string) (st
 		return "", time.Time{}, err
 	}
 	token := "bps_" + base64.RawURLEncoding.EncodeToString(raw)
-	sum := sha256.Sum256([]byte(token))
 	exp := s.now().Add(sessionTTL).UTC()
 	_, err := tx.Exec(ctx, `insert into identity.session (id, user_id, token_hash, expires_at) values ($1, $2, $3, $4)`,
-		ids.New("ses"), userID, sum[:], exp)
+		ids.New("ses"), userID, tokenHash(token), exp)
 	return token, exp, err
 }
 
@@ -214,12 +214,11 @@ func (s *Service) Authenticate(ctx context.Context, token string) (access.User, 
 	if !strings.HasPrefix(token, "bps_") {
 		return access.User{}, httpx.ErrUnauthorized
 	}
-	sum := sha256.Sum256([]byte(token))
 	var u access.User
 	var sessionID string
 	err := s.pool.QueryRow(ctx, `
-		select s.id, u.id, u.phone from identity.session s join identity.user_account u on u.id = s.user_id
-		where s.token_hash = $1 and s.revoked_at is null and s.expires_at > now()`, sum[:]).Scan(&sessionID, &u.ID, &u.Phone)
+		select s.id, u.id, coalesce(u.phone, ''), coalesce(u.email, ''), u.name from identity.session s join identity.user_account u on u.id = s.user_id
+		where s.token_hash = $1 and s.revoked_at is null and s.expires_at > now()`, tokenHash(token)).Scan(&sessionID, &u.ID, &u.Phone, &u.Email, &u.Name)
 	if err != nil {
 		return access.User{}, httpx.ErrUnauthorized
 	}
@@ -250,4 +249,9 @@ func randomDigits(n int) (string, error) {
 		b[i] = byte('0' + d.Int64())
 	}
 	return string(b), nil
+}
+
+func tokenHash(token string) []byte {
+	sum := sha256.Sum256([]byte(token))
+	return sum[:]
 }
