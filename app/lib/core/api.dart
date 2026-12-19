@@ -1,0 +1,84 @@
+import 'dart:convert';
+
+import 'package:flutter/services.dart';
+import 'package:http/http.dart' as http;
+
+import 'native.dart';
+
+const apiBase = String.fromEnvironment('API_BASE', defaultValue: 'https://api.barraprima.com');
+
+class ApiError implements Exception {
+  ApiError(this.status, this.code, this.message, [this.requestId = '']);
+  final int status;
+  final String code;
+  final String message;
+  final String requestId;
+
+  bool get offline => status == 0;
+
+  @override
+  String toString() => '$code: $message';
+}
+
+/// Calls the BarraPOS API as this device. The access token comes from the
+/// native side; the staff token (cashier PIN session) is added when set.
+class Api {
+  Api({this.staffToken});
+  String? staffToken;
+
+  Future<Map<String, dynamic>> get(String path) => _send('GET', path);
+  Future<Map<String, dynamic>> post(String path, [Object? body]) => _send('POST', path, body);
+
+  /// Unauthenticated device calls (pairing).
+  static Future<Map<String, dynamic>> pair(String code, String name) async {
+    try {
+      final r = await http
+          .post(Uri.parse('$apiBase/v1/app/pair'),
+              headers: {'Content-Type': 'application/json'},
+              body: jsonEncode({'code': code, 'name': name}))
+          .timeout(const Duration(seconds: 15));
+      return _decode(r);
+    } on ApiError {
+      rethrow;
+    } catch (_) {
+      throw ApiError(0, 'offline', 'Tidak ada koneksi internet');
+    }
+  }
+
+  Future<Map<String, dynamic>> _send(String method, String path, [Object? body]) async {
+    String token;
+    try {
+      token = await Native.accessToken();
+    } on PlatformException catch (e) {
+      if (e.code == 'revoked') throw ApiError(401, 'device_revoked', 'Perangkat dicabut');
+      throw ApiError(0, 'offline', 'Tidak ada koneksi internet');
+    }
+    final headers = {
+      'Authorization': 'Bearer $token',
+      'Content-Type': 'application/json',
+      'X-Staff-Token': ?staffToken,
+    };
+    final uri = Uri.parse('$apiBase/v1/app$path');
+    try {
+      final r = await (method == 'GET'
+              ? http.get(uri, headers: headers)
+              : http.post(uri, headers: headers, body: body == null ? null : jsonEncode(body)))
+          .timeout(const Duration(seconds: 15));
+      return _decode(r);
+    } on ApiError {
+      rethrow;
+    } catch (_) {
+      throw ApiError(0, 'offline', 'Tidak ada koneksi internet');
+    }
+  }
+
+  static Map<String, dynamic> _decode(http.Response r) {
+    final body = r.body.isEmpty ? <String, dynamic>{} : jsonDecode(r.body);
+    if (r.statusCode >= 200 && r.statusCode < 300) {
+      return body is Map<String, dynamic> ? body : {'items': body};
+    }
+    final m = body is Map ? body : {};
+    throw ApiError(r.statusCode, '${m['code'] ?? 'error'}', '${m['message'] ?? 'HTTP ${r.statusCode}'}',
+        r.headers['x-request-id'] ?? '');
+  }
+}

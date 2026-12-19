@@ -1,0 +1,199 @@
+import 'package:flutter/material.dart';
+
+import '../core/format.dart';
+import '../core/session.dart';
+import '../ui/theme.dart';
+import '../ui/widgets.dart';
+
+/// Tutup shift: count the drawer; a difference needs a reason.
+class CloseShiftScreen extends StatefulWidget {
+  const CloseShiftScreen({super.key, required this.session});
+  final Session session;
+  @override
+  State<CloseShiftScreen> createState() => _CloseShiftScreenState();
+}
+
+class _CloseShiftScreenState extends State<CloseShiftScreen> {
+  int? counted;
+  String? reason;
+  final other = TextEditingController();
+  int qrisTotal = 0, qrisCount = 0;
+  bool busy = false;
+
+  static const reasons = ['Kembalian salah', 'Penjualan tunai belum dicatat', 'Uang diambil untuk belanja', 'Lainnya'];
+
+  Map<String, dynamic> get sh => widget.session.shift ?? {};
+  int get expected => (sh['expected_cash'] as num? ?? 0).toInt();
+  int get variance => (counted ?? expected) - expected;
+
+  @override
+  void initState() {
+    super.initState();
+    loadQris();
+  }
+
+  Future<void> loadQris() async {
+    try {
+      final r = await widget.session.api.get('/feed?since=${Uri.encodeQueryComponent('${sh['opened_at']}')}');
+      final q = (r['entries'] as List? ?? [])
+          .cast<Map<String, dynamic>>()
+          // Dynamic QRIS of this shift, plus sticker (static) QRIS at the
+          // outlet since it opened: static payments belong to no shift.
+          .where((e) => e['shift_id'] == sh['id'] ? '${e['method']}'.startsWith('qris') : e['method'] == 'qris_static')
+          .toList();
+      if (mounted) {
+        setState(() {
+          qrisCount = q.length;
+          qrisTotal = q.fold(0, (a, e) => a + (e['amount'] as num).toInt());
+        });
+      }
+    } catch (_) {}
+  }
+
+  Future<void> enterCount() async {
+    var v = counted ?? 0;
+    final r = await showModalBottomSheet<int>(
+      context: context,
+      backgroundColor: Colors.white,
+      isScrollControlled: true,
+      builder: (c) => StatefulBuilder(
+        builder: (c, set) => Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            const Text('Uang yang dihitung', style: TextStyle(color: C.muted)),
+            Text(rupiah(v), style: const TextStyle(fontSize: 36, fontWeight: FontWeight.w800)),
+            const SizedBox(height: 8),
+            Keypad(keyHeight: 52, onKey: (k) => set(() => v = applyKey(v, k, max: 1000000000))),
+            const SizedBox(height: 8),
+            SizedBox(width: double.infinity, child: PrimaryButton(label: 'Selesai', onPressed: () => Navigator.pop(c, v))),
+          ]),
+        ),
+      ),
+    );
+    if (r != null) setState(() => counted = r);
+  }
+
+  Future<void> close() async {
+    final why = reason == 'Lainnya' ? other.text.trim() : (reason ?? '');
+    if (variance != 0 && why.isEmpty) return showError(context, 'Pilih alasan selisih');
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: const Text('Tutup shift?'),
+        content: Text('Uang dihitung ${rupiah(counted!)}. Shift tidak bisa dibuka lagi.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Batal')),
+          FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Tutup shift')),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    setState(() => busy = true);
+    try {
+      await widget.session.closeShift(counted!, variance == 0 ? '' : why);
+      if (mounted) Navigator.of(context).popUntil((r) => r.isFirst);
+    } catch (e) {
+      if (mounted) showError(context, e);
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final opened = sh['opened_at'] != null ? hm(DateTime.parse('${sh['opened_at']}')) : '';
+    return Scaffold(
+      appBar: AppBar(
+        title: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          const Text('Tutup shift'),
+          Text('${sh['member_name'] ?? ''} · $opened – ${hm(DateTime.now())}',
+              style: const TextStyle(fontSize: 14, color: C.muted, fontWeight: FontWeight.w400)),
+        ]),
+      ),
+      body: SafeArea(
+        child: Column(children: [
+          Expanded(
+            child: ListView(padding: const EdgeInsets.fromLTRB(16, 0, 16, 16), children: [
+              const SectionLabel('Uang tunai di laci'),
+              Panel(
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+                child: Column(children: [
+                  KV('Modal awal', rupiah(sh['opening_cash'] as num? ?? 0)),
+                  KV('Penjualan tunai', rupiah(sh['cash_sales'] as num? ?? 0)),
+                  const Divider(color: C.line, height: 1),
+                  KV('Seharusnya ada', rupiah(expected), bold: true),
+                ]),
+              ),
+              const SizedBox(height: 16),
+              const Text('Uang yang dihitung', style: TextStyle(fontWeight: FontWeight.w600)),
+              const SizedBox(height: 8),
+              InkWell(
+                onTap: enterCount,
+                borderRadius: BorderRadius.circular(12),
+                child: Container(
+                  padding: const EdgeInsets.all(16),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: counted == null ? C.line : C.blue, width: 2),
+                  ),
+                  child: Text(counted == null ? 'Ketuk untuk isi' : rupiah(counted!),
+                      style: TextStyle(
+                          fontSize: 24, fontWeight: FontWeight.w800, color: counted == null ? C.faint : C.ink)),
+                ),
+              ),
+              if (counted != null && variance != 0) ...[
+                const SizedBox(height: 12),
+                Container(
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                      color: C.redSoft, borderRadius: BorderRadius.circular(12), border: Border.all(color: const Color(0xFFFECACA))),
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Row(children: [
+                      const Expanded(child: Text('Selisih', style: TextStyle(color: C.red, fontWeight: FontWeight.w700, fontSize: 17))),
+                      Text('${variance > 0 ? '+' : ''}${rupiah(variance)}',
+                          style: const TextStyle(color: C.red, fontWeight: FontWeight.w800, fontSize: 18)),
+                    ]),
+                    const SizedBox(height: 6),
+                    const Text('Alasan selisih (wajib)', style: TextStyle(color: C.red)),
+                    const SizedBox(height: 6),
+                    DropdownButtonFormField<String>(
+                      initialValue: reason,
+                      hint: const Text('Pilih alasan'),
+                      decoration: const InputDecoration(fillColor: Colors.white),
+                      items: [for (final r in reasons) DropdownMenuItem(value: r, child: Text(r))],
+                      onChanged: (v) => setState(() => reason = v),
+                    ),
+                    if (reason == 'Lainnya') ...[
+                      const SizedBox(height: 8),
+                      TextField(
+                          controller: other,
+                          maxLength: 200,
+                          decoration: const InputDecoration(fillColor: Colors.white, hintText: 'Tulis alasannya')),
+                    ],
+                  ]),
+                ),
+              ],
+              const SectionLabel('QRIS (langsung ke rekening)'),
+              Panel(
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+                child: KV('Lunas ($qrisCount transaksi)', rupiah(qrisTotal)),
+              ),
+            ]),
+          ),
+          Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(children: [
+              SizedBox(
+                width: double.infinity,
+                child: PrimaryButton(label: 'Tutup shift', busy: busy, onPressed: counted == null ? null : close),
+              ),
+              const SizedBox(height: 8),
+              const Text('Laporan shift masuk ke portal pemilik.', style: TextStyle(color: C.muted)),
+            ]),
+          ),
+        ]),
+      ),
+    );
+  }
+}

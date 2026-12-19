@@ -1,0 +1,82 @@
+package id.barraprima.barrapos
+
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.provider.Settings
+import io.flutter.embedding.android.FlutterActivity
+import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.plugin.common.EventChannel
+import io.flutter.plugin.common.MethodChannel
+import java.util.concurrent.Executors
+
+class MainActivity : FlutterActivity() {
+    private val io = Executors.newSingleThreadExecutor()
+
+    override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
+        super.configureFlutterEngine(flutterEngine)
+        val messenger = flutterEngine.dartExecutor.binaryMessenger
+        val store = Store(this)
+
+        EventChannel(messenger, "barrapos/events").setStreamHandler(object : EventChannel.StreamHandler {
+            override fun onListen(arguments: Any?, events: EventChannel.EventSink) {
+                Bridge.sink = { events.success(it) }
+                events.success(mapOf("type" to "state", "state" to Bridge.state))
+            }
+            override fun onCancel(arguments: Any?) { Bridge.sink = null }
+        })
+
+        MethodChannel(messenger, "barrapos/native").setMethodCallHandler { call, result ->
+            when (call.method) {
+                "status" -> result.success(mapOf("paired" to store.paired, "device_id" to store.deviceId,
+                    "api_base" to store.apiBase, "state" to Bridge.state, "speak" to store.speakEnabled))
+                "setCredentials" -> {
+                    store.setCredentials(call.argument<String>("api_base")!!, call.argument<String>("device_id")!!,
+                        call.argument<String>("refresh_token")!!)
+                    SoundboxService.start(this)
+                    result.success(null)
+                }
+                "accessToken" -> io.execute {
+                    try {
+                        val t = store.accessToken()
+                        runOnUiThread { result.success(t) }
+                    } catch (e: Store.Revoked) {
+                        runOnUiThread { result.error("revoked", "device revoked", null) }
+                    } catch (e: Exception) {
+                        runOnUiThread { result.error("offline", e.message, null) }
+                    }
+                }
+                "startService" -> { SoundboxService.start(this); result.success(null) }
+                "unpair" -> {
+                    SoundboxService.stop(this)
+                    store.clear()
+                    result.success(null)
+                }
+                "setSpeak" -> { store.speakEnabled = call.argument<Boolean>("on") ?: true; result.success(null) }
+                "testSound" -> {
+                    SoundboxService.start(this, SoundboxService.ACTION_TEST, (call.argument<Number>("amount") ?: 25000).toLong())
+                    result.success(null)
+                }
+                "health" -> result.success(Health.report(this, null) + mapOf("state" to Bridge.state))
+                "openBatterySettings" -> {
+                    startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:$packageName")))
+                    result.success(null)
+                }
+                "openNotificationSettings" -> {
+                    startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName))
+                    result.success(null)
+                }
+                "openAppSettings" -> {
+                    startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
+                    result.success(null)
+                }
+                "openTtsSettings" -> {
+                    startActivity(Intent("com.android.settings.TTS_SETTINGS"))
+                    result.success(null)
+                }
+                "sdk" -> result.success(Build.VERSION.SDK_INT)
+                else -> result.notImplemented()
+            }
+        }
+    }
+}

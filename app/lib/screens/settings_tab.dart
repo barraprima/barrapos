@@ -1,0 +1,173 @@
+import 'package:flutter/material.dart';
+
+import '../core/native.dart';
+import '../core/session.dart';
+import '../ui/theme.dart';
+import 'health_screen.dart';
+
+class SettingsTab extends StatefulWidget {
+  const SettingsTab({super.key, required this.session});
+  final Session session;
+  @override
+  State<SettingsTab> createState() => _SettingsTabState();
+}
+
+class _SettingsTabState extends State<SettingsTab> {
+  int issues = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    countIssues();
+  }
+
+  Future<void> countIssues() async {
+    final h = await Native.health();
+    if (mounted) setState(() => issues = healthIssues(h, widget.session.connection).length);
+  }
+
+  Future<void> unpair() async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: const Text('Lepas HP ini dari outlet?'),
+        content: const Text('HP ini berhenti mengumumkan pembayaran. Untuk memakai lagi, pasangkan dengan kode baru.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Batal')),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: C.red),
+            onPressed: () => Navigator.pop(c, true),
+            child: const Text('Lepas'),
+          ),
+        ],
+      ),
+    );
+    if (ok == true) await widget.session.unpair();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = widget.session;
+    return ListenableBuilder(
+      listenable: s,
+      builder: (context, _) => Scaffold(
+        appBar: AppBar(
+          toolbarHeight: 72,
+          title: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            const Text('Pengaturan'),
+            Text([s.outletLabel, '${s.me['device_name'] ?? ''}'].where((x) => x.isNotEmpty).join(' · '),
+                style: const TextStyle(fontSize: 15, color: C.muted, fontWeight: FontWeight.w400)),
+          ]),
+        ),
+        body: ListView(padding: const EdgeInsets.fromLTRB(16, 0, 16, 24), children: [
+          const _Label('Perangkat ini'),
+          _Group([
+            _Item(
+              icon: Icons.smartphone,
+              title: 'Cek perangkat',
+              sub: 'Suara & koneksi',
+              badge: issues > 0 ? '$issues perlu diperbaiki' : null,
+              onTap: () async {
+                await Navigator.of(context).push(MaterialPageRoute(builder: (_) => HealthScreen(session: s)));
+                countIssues();
+              },
+            ),
+            _Item(
+              icon: Icons.volume_up_outlined,
+              title: 'Suara pengumuman',
+              sub: s.speak ? 'Nominal diucapkan setelah bunyi' : 'Hanya bunyi, tanpa ucapan nominal',
+              trailing: Switch(value: s.speak, onChanged: s.setSpeak),
+            ),
+          ]),
+          const _Label('Pembayaran'),
+          const _Group([
+            _Item(
+              icon: Icons.qr_code_2,
+              title: 'QRIS statis (stiker)',
+              sub: 'Diumumkan otomatis, kasir tidak perlu apa-apa',
+            ),
+            _Item(icon: Icons.payments_outlined, title: 'Tombol tunai', sub: 'Catat penjualan tunai di layar kasir'),
+          ]),
+          const _Label('Akun'),
+          _Group([
+            _Item(
+              icon: Icons.person_outline,
+              title: 'Kasir aktif: ${s.staffName ?? '-'}',
+              sub: 'Ganti kasir pakai PIN',
+              onTap: s.signOut,
+            ),
+            const _Item(icon: Icons.sell_outlined, title: 'Paket Basic', sub: 'Rp49.000 / outlet / bulan'),
+          ]),
+          const _Label('Lainnya'),
+          _Group([
+            _Item(icon: Icons.link_off, title: 'Lepas HP ini dari outlet', sub: 'Untuk ganti HP atau pindah outlet', onTap: unpair),
+          ]),
+        ]),
+      ),
+    );
+  }
+}
+
+class _Label extends StatelessWidget {
+  const _Label(this.text);
+  final String text;
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.fromLTRB(4, 20, 4, 10),
+        child: Text(text.toUpperCase(),
+            style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: C.muted, letterSpacing: .6)),
+      );
+}
+
+class _Group extends StatelessWidget {
+  const _Group(this.items);
+  final List<Widget> items;
+  @override
+  Widget build(BuildContext context) => Container(
+        decoration: BoxDecoration(
+            color: Colors.white, borderRadius: BorderRadius.circular(16), border: Border.all(color: C.line)),
+        child: Column(children: [
+          for (var i = 0; i < items.length; i++) ...[if (i > 0) const Divider(height: 1, color: C.line), items[i]],
+        ]),
+      );
+}
+
+class _Item extends StatelessWidget {
+  const _Item({required this.icon, required this.title, required this.sub, this.badge, this.onTap, this.trailing});
+  final IconData icon;
+  final String title, sub;
+  final String? badge;
+  final VoidCallback? onTap;
+  final Widget? trailing;
+
+  @override
+  Widget build(BuildContext context) => InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+          child: Row(children: [
+            Container(
+              width: 44,
+              height: 44,
+              decoration: BoxDecoration(color: C.field, borderRadius: BorderRadius.circular(10)),
+              child: Icon(icon, color: C.muted),
+            ),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(title, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600)),
+                Text(sub, style: const TextStyle(color: C.muted)),
+              ]),
+            ),
+            if (badge != null)
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                decoration: BoxDecoration(color: C.warnSoft, borderRadius: BorderRadius.circular(20)),
+                child: Text(badge!, style: const TextStyle(color: C.warn, fontWeight: FontWeight.w700, fontSize: 13)),
+              ),
+            ?trailing,
+            if (onTap != null && trailing == null) const Icon(Icons.chevron_right, color: C.faint),
+          ]),
+        ),
+      );
+}

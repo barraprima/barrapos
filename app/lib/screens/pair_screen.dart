@@ -1,0 +1,70 @@
+import 'package:flutter/material.dart';
+
+import '../core/session.dart';
+import '../ui/theme.dart';
+import '../ui/widgets.dart';
+
+/// First run: enter the pairing code shown in the owner portal.
+class PairScreen extends StatefulWidget {
+  const PairScreen({super.key, required this.session});
+  final Session session;
+  @override
+  State<PairScreen> createState() => _PairScreenState();
+}
+
+class _PairScreenState extends State<PairScreen> {
+  final code = TextEditingController();
+  final name = TextEditingController(text: 'HP kasir 1');
+  bool busy = false;
+
+  Future<void> submit() async {
+    if (code.text.trim().length < 6) return;
+    setState(() => busy = true);
+    try {
+      await widget.session.pair(code.text, name.text.trim());
+    } catch (e) {
+      if (mounted) showError(context, e);
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+        body: SafeArea(
+          child: ListView(padding: const EdgeInsets.all(24), children: [
+            const SizedBox(height: 32),
+            Container(
+              width: 64,
+              height: 64,
+              decoration: BoxDecoration(color: C.blueSoft, borderRadius: BorderRadius.circular(16)),
+              child: const Icon(Icons.volume_up_rounded, color: C.blue, size: 34),
+            ),
+            const SizedBox(height: 20),
+            const Text('Pasangkan HP ini', style: TextStyle(fontSize: 28, fontWeight: FontWeight.w800)),
+            const SizedBox(height: 8),
+            const Text(
+              'Buka portal pemilik, pilih outlet, lalu ketuk "Tambah perangkat". Masukkan kode 8 huruf yang muncul.',
+              style: TextStyle(fontSize: 16, color: C.muted, height: 1.4),
+            ),
+            const SizedBox(height: 28),
+            const Text('Kode pasangan', style: TextStyle(fontWeight: FontWeight.w600)),
+            const SizedBox(height: 8),
+            TextField(
+              controller: code,
+              textCapitalization: TextCapitalization.characters,
+              maxLength: 8,
+              style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w700, letterSpacing: 6),
+              decoration: const InputDecoration(hintText: 'ABCD2345', counterText: ''),
+              onSubmitted: (_) => submit(),
+            ),
+            const SizedBox(height: 16),
+            const Text('Nama HP', style: TextStyle(fontWeight: FontWeight.w600)),
+            const SizedBox(height: 8),
+            TextField(controller: name, decoration: const InputDecoration(hintText: 'mis. HP kasir 1')),
+            const SizedBox(height: 28),
+            PrimaryButton(label: 'Pasangkan', busy: busy, onPressed: submit),
+          ]),
+        ),
+      );
+}
