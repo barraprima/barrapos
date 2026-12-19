@@ -9,6 +9,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 
+	"github.com/barraprima/barrapos/backend/internal/contracts"
 	"github.com/barraprima/barrapos/backend/internal/platform/access"
 	"github.com/barraprima/barrapos/backend/internal/platform/db"
 	"github.com/barraprima/barrapos/backend/internal/platform/httpx"
@@ -195,4 +196,29 @@ func deviceAndCashier(ctx context.Context) (access.Device, access.Cashier, error
 		return access.Device{}, access.Cashier{}, access.ErrNoCashier
 	}
 	return dev, c, nil
+}
+
+// OnDeviceRetired closes a retired device's open shift without a cash
+// count ("HP dilepas") and ends cashier sessions on it, so the shift does
+// not stay open forever. Runs inside the device module's transaction.
+func (s *Service) OnDeviceRetired(ctx context.Context, tx pgx.Tx, e contracts.DeviceRetired) error {
+	if _, err := tx.Exec(ctx, `update staff.session set ended_at = now() where device_id = $1 and ended_at is null`, e.DeviceID); err != nil {
+		return err
+	}
+	var id string
+	var opening int64
+	err := tx.QueryRow(ctx, `select id, opening_cash from staff.shift where device_id = $1 and closed_at is null`, e.DeviceID).Scan(&id, &opening)
+	if db.IsNoRows(err) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	cash, err := s.cash.CashInShift(ctx, id)
+	if err != nil {
+		return err
+	}
+	_, err = tx.Exec(ctx, `update staff.shift set closed_at = now(), expected_cash = $2, variance_reason = $3 where id = $1`,
+		id, opening+cash, "HP dilepas, kas belum dihitung")
+	return err
 }

@@ -15,6 +15,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/barraprima/barrapos/backend/internal/contracts"
 	"github.com/barraprima/barrapos/backend/internal/platform/db"
 	"github.com/barraprima/barrapos/backend/internal/platform/httpx"
 	"github.com/barraprima/barrapos/backend/internal/platform/ids"
@@ -59,6 +60,7 @@ type Service struct {
 	secret    []byte
 	accessTTL time.Duration
 	now       func() time.Time
+	onRetired contracts.DeviceRetiredHandler
 }
 
 func NewService(pool *pgxpool.Pool, outlets OutletLookup, secret string, accessTTL time.Duration) *Service {
@@ -254,8 +256,23 @@ func (s *Service) Revoke(ctx context.Context, businessID, deviceID string, allow
 	if err != nil {
 		return err
 	}
-	_, err = s.pool.Exec(ctx, `update device.device set revoked_at = now() where id = $1 and revoked_at is null`, deviceID)
-	return err
+	return db.InTx(ctx, s.pool, func(tx pgx.Tx) error {
+		tag, err := tx.Exec(ctx, `update device.device set revoked_at = now() where id = $1 and revoked_at is null`, deviceID)
+		if err != nil || tag.RowsAffected() == 0 {
+			return err
+		}
+		return s.retired(ctx, tx, deviceID, "revoked")
+	})
+}
+
+// SetOnRetired subscribes to DeviceRetired (staff closes the open shift).
+func (s *Service) SetOnRetired(h contracts.DeviceRetiredHandler) { s.onRetired = h }
+
+func (s *Service) retired(ctx context.Context, tx pgx.Tx, deviceID, reason string) error {
+	if s.onRetired == nil {
+		return nil
+	}
+	return s.onRetired(ctx, tx, contracts.DeviceRetired{DeviceID: deviceID, Reason: reason})
 }
 
 // RecordHealth stores the latest health report from a device.
@@ -319,11 +336,21 @@ func (s *Service) EnsureForInstall(ctx context.Context, businessID, outletID, in
 	}
 	out := Registered{BusinessID: businessID, OutletID: outletID, RefreshToken: refresh}
 	err = db.InTx(ctx, s.pool, func(tx pgx.Tx) error {
-		if _, err := tx.Exec(ctx, `update device.device set revoked_at = now()
-			where install_id = $1 and revoked_at is null and outlet_id <> $2`, installID, outletID); err != nil {
+		rows, err := tx.Query(ctx, `update device.device set revoked_at = now()
+			where install_id = $1 and revoked_at is null and outlet_id <> $2 returning id`, installID, outletID)
+		if err != nil {
 			return err
 		}
-		err := tx.QueryRow(ctx, `update device.device set refresh_token_hash = $3
+		moved, err := pgx.CollectRows(rows, pgx.RowTo[string])
+		if err != nil {
+			return err
+		}
+		for _, id := range moved {
+			if err := s.retired(ctx, tx, id, "moved"); err != nil {
+				return err
+			}
+		}
+		err = tx.QueryRow(ctx, `update device.device set refresh_token_hash = $3
 			where install_id = $1 and outlet_id = $2 and revoked_at is null returning id`,
 			installID, outletID, hash).Scan(&out.DeviceID)
 		if err == nil {

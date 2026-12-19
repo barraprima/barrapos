@@ -83,12 +83,21 @@ func TestCashierEmailLogin(t *testing.T) {
 			t.Fatalf("login at Kemang: %v", out)
 		}
 		first := out["refresh_token"].(string)
+		firstDev := e.call(http.MethodPost, "/v1/app/token", "", map[string]string{"refresh_token": first}, http.StatusOK)["access_token"].(string)
+		e.app(http.MethodPost, "/shifts/open", firstDev, out["staff_token"].(string), map[string]any{"opening_cash": 50000}, http.StatusCreated)
 		// Same phone moves to Tebet: the Kemang device is retired.
 		_, out = e.login(map[string]any{"email": "budi@example.com", "password": "rahasia456", "install_id": "inst-B", "outlet_id": tebet})
 		if out["outlet_id"] != tebet {
 			t.Fatalf("login at Tebet: %v", out)
 		}
 		e.call(http.MethodPost, "/v1/app/token", "", map[string]string{"refresh_token": first}, http.StatusUnauthorized)
+		// The Kemang shift on the retired phone was closed, not left open.
+		for _, x := range e.call(http.MethodGet, base+"/shifts?outlet_id="+kemang, owner, nil, http.StatusOK)["shifts"].([]any) {
+			sh := x.(map[string]any)
+			if sh["closed_at"] == nil || sh["variance_reason"] != "HP dilepas, kas belum dihitung" || sh["expected_cash"].(float64) != 50000 {
+				t.Fatalf("shift on moved phone: %v", sh)
+			}
+		}
 		code, _ = e.login(map[string]any{"email": "budi@example.com", "password": "rahasia456", "install_id": "inst-B", "outlet_id": "out_not_his"})
 		if code != http.StatusForbidden {
 			t.Fatalf("foreign outlet: %d", code)

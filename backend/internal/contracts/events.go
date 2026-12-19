@@ -42,3 +42,13 @@ type BusinessCreatedHandler func(ctx context.Context, tx pgx.Tx, e BusinessCreat
 
 // PaymentConfirmedHandler is called inside the publishing transaction.
 type PaymentConfirmedHandler func(ctx context.Context, tx pgx.Tx, e PaymentConfirmed) error
+
+// DeviceRetired is published when a device is revoked: by the owner, or
+// because its app installation logged in at another outlet.
+type DeviceRetired struct {
+	DeviceID string `json:"device_id"`
+	Reason   string `json:"reason"` // "revoked" or "moved"
+}
+
+// DeviceRetiredHandler is called inside the publishing transaction.
+type DeviceRetiredHandler func(ctx context.Context, tx pgx.Tx, e DeviceRetired) error

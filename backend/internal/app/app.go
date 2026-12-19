@@ -91,6 +91,8 @@ func Build(cfg config.Config, pool *pgxpool.Pool, runJobs bool, opts Options) (*
 	a.Ledger = ledger.NewService(pool, a.Tenant, a.Staff)
 	a.Staff.SetCashTotals(a.Ledger)
 	a.Staff.SetLoginDeps(deviceRegistrar{a.Devices}, outletAdapter{a.Tenant})
+	// device publishes DeviceRetired; staff closes that device's open shift.
+	a.Devices.SetOnRetired(a.Staff.OnDeviceRetired)
 
 	// payments publishes PaymentConfirmed; subscribers, in the same
 	// transaction: ledger records it, push queues the announcement.
