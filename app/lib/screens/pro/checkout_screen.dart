@@ -103,7 +103,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
     setState(() => busy = true);
     try {
       try {
-        await s.call(() => s.api.post('/orders', cart.toOrder()));
+        await s.call(() => s.api.post('/orders', cart.toOrder(sendToKitchen: true)));
       } on ApiError catch (e) {
         if (e.code != 'table_busy' || !mounted) rethrow;
         final ok = await showDialog<bool>(

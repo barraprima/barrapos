@@ -43,7 +43,7 @@ class WelcomeScreen extends StatelessWidget {
               ),
               TextButton(
                 onPressed: () => go(PairScreen(session: session)),
-                child: const Text('Pasang dengan kode dari portal'),
+                child: const Text('Pasang layar dapur dengan kode'),
               ),
             ],
           ),

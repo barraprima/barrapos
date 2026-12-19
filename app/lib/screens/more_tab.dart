@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../core/format.dart';
 import '../core/native.dart';
 import '../core/session.dart';
 import '../ui/theme.dart';
@@ -30,6 +31,40 @@ class _MoreTabState extends State<MoreTab> {
   Future<void> countIssues() async {
     final h = await Native.health();
     if (mounted) setState(() => issues = healthIssues(h, widget.session.connection).length);
+  }
+
+  Future<void> kitchenCode() async {
+    final s = widget.session;
+    try {
+      final p = await s.call(() => s.api.post('/kitchen/pairing-codes'));
+      if (!mounted) return;
+      await showSheet<void>(
+        context,
+        title: 'Pasang layar dapur',
+        builder: (c) => Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const Text(
+              'Di HP atau tablet dapur: pasang BarraPOS, ketuk "Pasang layar dapur dengan kode", lalu masukkan kode ini.',
+              style: T.body,
+            ),
+            const SizedBox(height: 20),
+            Center(
+              child: SelectableText(
+                '${p['code']}',
+                style: const TextStyle(fontFamily: mono, fontSize: 36, fontWeight: FontWeight.w600, letterSpacing: 6),
+              ),
+            ),
+            const SizedBox(height: 8),
+            Center(child: Text('Berlaku sampai ${hm(DateTime.parse('${p['expires_at']}'))}', style: T.caption)),
+            const SizedBox(height: 20),
+            PrimaryButton(label: 'Selesai', onPressed: () => Navigator.pop(c)),
+          ],
+        ),
+      );
+    } catch (e) {
+      if (mounted) showError(context, e);
+    }
   }
 
   Future<void> unpair() async {
@@ -127,6 +162,13 @@ class _MoreTabState extends State<MoreTab> {
                 sub: '4–6 angka untuk masuk di HP ini',
                 onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => _ChangePin(session: s))),
               ),
+              if (s.manages && s.pro)
+                _Item(
+                  icon: Icons.soup_kitchen_outlined,
+                  title: 'Pasang layar dapur',
+                  sub: 'HP atau tablet di dapur menerima pesanan',
+                  onTap: kitchenCode,
+                ),
               if (s.manages)
                 const _Item(
                   icon: Icons.group_outlined,

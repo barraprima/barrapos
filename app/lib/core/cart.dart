@@ -124,8 +124,9 @@ class Cart extends ChangeNotifier {
             },
   ];
 
-  Map<String, dynamic> toOrder() => {
+  Map<String, dynamic> toOrder({bool sendToKitchen = false}) => {
     'client_request_id': clientRequestId,
+    'send_to_kitchen': sendToKitchen,
     'type': type,
     'table_label': table,
     'discount': discount,

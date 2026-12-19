@@ -121,7 +121,13 @@ class _BillScreenState extends State<BillScreen> {
         padding: const EdgeInsets.all(16),
         children: [
           for (final b in batches.keys.toList()..sort()) ...[
-            SectionLabel(b == 1 ? 'Pesanan awal' : 'Tambahan $b'),
+            Row(
+              children: [
+                Expanded(child: SectionLabel(b == 1 ? 'Pesanan awal' : 'Tambahan $b')),
+                if (kitchenLabel(o, b) != null)
+                  Padding(padding: const EdgeInsets.only(top: 10), child: Text(kitchenLabel(o, b)!, style: T.caption)),
+              ],
+            ),
             Panel(
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
               child: Column(
@@ -196,6 +202,18 @@ class _BillScreenState extends State<BillScreen> {
             )
           : null,
     );
+  }
+
+  /// Kitchen state of a batch: Dikirim ke dapur / Dimasak / Siap / Diantar.
+  static String? kitchenLabel(Map<String, dynamic> o, int batch) {
+    final b = (o['batches'] as List? ?? []).cast<Map>().where((x) => x['batch'] == batch);
+    if (b.isEmpty || b.first['sent_at'] == null) return null;
+    return switch ('${b.first['status']}') {
+      'cooking' => 'Dimasak',
+      'ready' => 'Siap diantar',
+      'served' => 'Sudah diantar',
+      _ => 'Dikirim ke dapur',
+    };
   }
 
   static String optionText(Map<String, dynamic> l) => [

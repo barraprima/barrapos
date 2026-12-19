@@ -4,7 +4,7 @@ import '../core/session.dart';
 import '../ui/theme.dart';
 import '../ui/widgets.dart';
 
-/// First run: enter the pairing code shown in the owner portal.
+/// Pairing with a code: kitchen screens, or a phone set up from the portal.
 class PairScreen extends StatefulWidget {
   const PairScreen({super.key, required this.session});
   final Session session;
@@ -51,7 +51,7 @@ class _PairScreenState extends State<PairScreen> {
           const Text('Pasangkan HP ini', style: TextStyle(fontSize: 28, fontWeight: FontWeight.w800)),
           const SizedBox(height: 8),
           const Text(
-            'Buka portal pemilik, pilih outlet, lalu ketuk "Tambah perangkat". Masukkan kode 8 huruf yang muncul.',
+            'Untuk layar dapur: di HP kasir, pemilik membuka Lainnya → Pasang layar dapur. Masukkan kode 8 huruf yang muncul.',
             style: TextStyle(fontSize: 16, color: C.muted, height: 1.4),
           ),
           const SizedBox(height: 28),

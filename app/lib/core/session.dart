@@ -12,7 +12,8 @@ import 'native.dart';
 /// unpaired: a new phone (welcome). signedOut: the phone is set up for an
 /// outlet and shows "Siapa yang bertugas?"; it keeps announcing payments.
 /// needPin: signed in with email and password but no PIN yet.
-enum Stage { loading, unpaired, signedOut, needPin, noShift, ready }
+/// kitchen: the phone is a kitchen screen (device mode), no people sign in.
+enum Stage { loading, unpaired, signedOut, needPin, noShift, ready, kitchen }
 
 /// A payment the soundbox service just announced.
 class PaymentEvent {
@@ -126,6 +127,7 @@ class Session extends ChangeNotifier {
       await _prefs!.setString('me', jsonEncode(me));
     });
     if (stage == Stage.unpaired) return;
+    if (isKitchen) return _go(Stage.kitchen);
     await afterSignIn();
   }
 
@@ -240,12 +242,14 @@ class Session extends ChangeNotifier {
   }
 
   /// Pairing with a code from the portal (kitchen screens, owner phones).
+  bool get isKitchen => me['mode'] == 'kitchen';
+
   Future<void> pair(String code, String deviceName) async {
     final p = await Api.pair(code.trim().toUpperCase(), deviceName, installId);
     await Native.setCredentials(apiBase, '${p['device_id']}', '${p['refresh_token']}');
     me = await api.get('/me');
     await _prefs!.setString('me', jsonEncode(me));
-    _go(Stage.signedOut);
+    _go(isKitchen ? Stage.kitchen : Stage.signedOut);
   }
 
   Future<void> afterSignIn() async {

@@ -7,6 +7,7 @@ import 'screens/entry/create_pin_screen.dart';
 import 'screens/entry/welcome_screen.dart';
 import 'screens/entry/who_screen.dart';
 import 'screens/home_shell.dart';
+import 'screens/kitchen_screen.dart';
 import 'screens/open_shift_screen.dart';
 import 'ui/theme.dart';
 
@@ -40,6 +41,7 @@ class BarraApp extends StatelessWidget {
       child: ListenableBuilder(
         listenable: session,
         builder: (context, _) => switch (session.stage) {
+          Stage.kitchen => KitchenScreen(session: session),
           Stage.loading => const Scaffold(body: Center(child: CircularProgressIndicator())),
           Stage.unpaired => WelcomeScreen(session: session),
           Stage.signedOut => WhoScreen(session: session),

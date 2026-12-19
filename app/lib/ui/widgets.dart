@@ -324,7 +324,7 @@ String _friendly(ApiError e) {
       return 'Data tidak ditemukan.';
   }
   if (e.message.contains('pairing code')) {
-    return 'Kode salah, sudah dipakai, atau kedaluwarsa. Minta kode baru di portal.';
+    return 'Kode salah, sudah dipakai, atau kedaluwarsa. Minta kode baru.';
   }
   if (e.status >= 500) return 'Server sedang bermasalah. Coba lagi sebentar. (${e.requestId})';
   return e.message;
