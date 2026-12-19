@@ -152,7 +152,7 @@ func (a *App) RegisterAPI(e *echo.Echo) {
 	a.health(e, "api")
 	if len(a.Cfg.CORSOrigins) > 0 {
 		e.Use(middleware.CORSWithConfig(middleware.CORSConfig{
-			AllowOrigins:     a.Cfg.CORSOrigins,
+			AllowOriginFunc:  func(origin string) (bool, error) { return originAllowed(a.Cfg.CORSOrigins, origin), nil },
 			AllowCredentials: true,
 			AllowHeaders:     []string{"Content-Type", "Authorization", requestid.Header},
 			ExposeHeaders:    []string{requestid.Header},
@@ -213,6 +213,24 @@ func (a *App) health(e *echo.Echo, role string) {
 		}
 		return c.JSON(http.StatusOK, map[string]string{"status": "ok", "role": role})
 	})
+}
+
+// originAllowed matches an Origin against the configured list. An entry
+// ending in ":*" allows any port on that host (local portal development:
+// "http://localhost:*").
+func originAllowed(allowed []string, origin string) bool {
+	for _, a := range allowed {
+		host, wildcard := strings.CutSuffix(a, ":*")
+		if !wildcard && a == origin {
+			return true
+		}
+		if wildcard {
+			if port, ok := strings.CutPrefix(origin, host+":"); ok && port != "" && strings.Trim(port, "0123456789") == "" {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // kitchenGuard keeps a kitchen screen to its own routes: it shows tickets
