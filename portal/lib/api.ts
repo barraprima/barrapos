@@ -98,7 +98,32 @@ export type Outlet = {
   business_day_cutoff: string;
   settlement_mode: string;
   group_id?: string;
+  address: string;
+  npwpd: string;
+  service_rate_bp: number;
+  pb1_rate_bp: number;
+  plan: string;
+  pro: boolean;
+  pro_trial_until?: string;
 };
+export type MenuOption = { id: string; name: string; price_delta: number };
+export type OptionGroup = { id: string; name: string; min_select: number; max_select: number; options: MenuOption[] };
+export type MenuItem = {
+  id: string;
+  category_id?: string;
+  outlet_id?: string;
+  name: string;
+  description?: string;
+  base_price: number;
+  price: number;
+  outlet_price?: number;
+  hidden: boolean;
+  available: boolean;
+  sort: number;
+  option_groups: OptionGroup[];
+};
+export type Category = { id: string; name: string; sort: number };
+export type Menu = { outlet_id: string; version: string; categories: Category[]; items: MenuItem[] };
 /** POS profile: the name on shifts and transactions. */
 export type Staff = { id: string; user_id: string; name: string };
 export type Entry = {
