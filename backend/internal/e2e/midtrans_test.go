@@ -116,9 +116,7 @@ func TestMidtrans(t *testing.T) {
 		t.Fatal("server key is not encrypted at rest")
 	}
 
-	rina := e.call(http.MethodPost, base+"/staff", owner, map[string]any{"name": "Rina", "pin": "1234", "outlet_ids": []string{tebet}}, http.StatusCreated)["id"].(string)
-	dev := e.pairPortal(owner, base, tebet)
-	staffTok := e.app(http.MethodPost, "/staff/sign-in", dev, "", map[string]string{"member_id": rina, "pin": "1234"}, http.StatusOK)["staff_token"].(string)
+	dev, staffTok, _ := e.cashierLogin(owner, base, "Rina", tebet)
 	e.app(http.MethodPost, "/shifts/open", dev, staffTok, map[string]any{"opening_cash": 0}, http.StatusCreated)
 	phone := e.connect(dev)
 

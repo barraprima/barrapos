@@ -110,7 +110,11 @@ func TestPortalAccessScope(t *testing.T) {
 		e.call(http.MethodPost, base+"/outlets/"+tebet+"/pairing-codes", area, map[string]string{}, http.StatusCreated)
 		e.call(http.MethodPost, base+"/outlets/"+bandung+"/pairing-codes", area, map[string]string{}, http.StatusForbidden)
 		e.call(http.MethodPost, base+"/outlets", area, map[string]string{"name": "X"}, http.StatusForbidden)
-		e.call(http.MethodGet, base+"/members", area, nil, http.StatusForbidden)
+		// Managers see only cashiers of their outlets (none yet), never owners or admins.
+		if ms := e.call(http.MethodGet, base+"/members", area, nil, http.StatusOK)["members"].([]any); len(ms) != 0 {
+			t.Fatalf("area manager sees members %v", ms)
+		}
+		e.call(http.MethodPost, base+"/members", area, map[string]any{"phone": "081299990000", "role": "admin"}, http.StatusForbidden)
 	})
 
 	t.Run("outlet manager sees only their outlet", func(t *testing.T) {

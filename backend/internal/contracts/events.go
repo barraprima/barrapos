@@ -52,3 +52,14 @@ type DeviceRetired struct {
 
 // DeviceRetiredHandler is called inside the publishing transaction.
 type DeviceRetiredHandler func(ctx context.Context, tx pgx.Tx, e DeviceRetired) error
+
+// AccessChanged is published when a person loses access or credentials
+// change (password reset, disabled, moved outlets). BusinessID "" means
+// every business.
+type AccessChanged struct {
+	UserID     string `json:"user_id"`
+	BusinessID string `json:"business_id,omitempty"`
+}
+
+// AccessChangedHandler is called inside the publishing transaction.
+type AccessChangedHandler func(ctx context.Context, tx pgx.Tx, e AccessChanged) error

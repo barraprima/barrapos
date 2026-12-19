@@ -2,7 +2,9 @@ package identity
 
 import (
 	"context"
+	"net/http"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -24,6 +26,8 @@ type Membership struct {
 	UserID         string    `json:"user_id"`
 	Phone          string    `json:"phone,omitempty"`
 	Email          string    `json:"email,omitempty"`
+	Name           string    `json:"name"`
+	Disabled       bool      `json:"disabled"`
 	BusinessID     string    `json:"business_id"`
 	Role           string    `json:"role"`
 	ScopeGroupIDs  []string  `json:"scope_group_ids"`
@@ -44,13 +48,21 @@ func (s *Service) ResolveScope(ctx context.Context, userID, businessID string) (
 	var m Membership
 	err := s.pool.QueryRow(ctx, `
 		select role, scope_group_ids, scope_outlet_ids from identity.membership
-		where user_id = $1 and business_id = $2`, userID, businessID).Scan(&m.Role, &m.ScopeGroupIDs, &m.ScopeOutletIDs)
+		where user_id = $1 and business_id = $2 and disabled_at is null`, userID, businessID).Scan(&m.Role, &m.ScopeGroupIDs, &m.ScopeOutletIDs)
 	if db.IsNoRows(err) {
 		return access.Scope{}, access.ErrForbidden
 	}
 	if err != nil {
 		return access.Scope{}, err
 	}
+	if m.Role == access.RoleCashier {
+		return access.Scope{}, access.ErrPOSOnly
+	}
+	return s.scopeOf(ctx, userID, businessID, m)
+}
+
+// scopeOf resolves a membership's outlets.
+func (s *Service) scopeOf(ctx context.Context, userID, businessID string, m Membership) (access.Scope, error) {
 	sc := access.Scope{UserID: userID, BusinessID: businessID, Role: m.Role}
 	switch m.Role {
 	case access.RoleOwner, access.RoleAdmin:
@@ -67,30 +79,60 @@ func (s *Service) ResolveScope(ctx context.Context, userID, businessID string) (
 	return sc, nil
 }
 
-// Memberships lists the businesses a user belongs to.
+// Memberships lists the active businesses a user belongs to.
 func (s *Service) Memberships(ctx context.Context, userID string) ([]Membership, error) {
-	return s.listMembers(ctx, `where m.user_id = $1`, userID)
+	return s.listMembers(ctx, `where m.user_id = $1 and m.disabled_at is null`, userID)
 }
 
-// Members lists the people of a business (owner and admin only).
+// Members lists the people of a business. Owner and admin see everyone;
+// managers see the cashiers of their outlets.
 func (s *Service) Members(ctx context.Context) ([]Membership, error) {
-	sc, err := access.RequireAdmin(ctx)
+	sc, err := access.MustScope(ctx)
 	if err != nil {
 		return nil, err
 	}
-	return s.listMembers(ctx, `where m.business_id = $1`, sc.BusinessID)
+	all, err := s.listMembers(ctx, `where m.business_id = $1`, sc.BusinessID)
+	if err != nil || sc.IsAdmin() {
+		return all, err
+	}
+	out := []Membership{}
+	for _, m := range all {
+		if m.Role == access.RoleCashier && anyAllowed(sc, m.ScopeOutletIDs) {
+			out = append(out, m)
+		}
+	}
+	return out, nil
+}
+
+func anyAllowed(sc access.Scope, outlets []string) bool {
+	for _, o := range outlets {
+		if sc.Allows(o) {
+			return true
+		}
+	}
+	return false
+}
+
+func allAllowed(sc access.Scope, outlets []string) bool {
+	for _, o := range outlets {
+		if !sc.Allows(o) {
+			return false
+		}
+	}
+	return len(outlets) > 0
 }
 
 func (s *Service) listMembers(ctx context.Context, where string, arg string) ([]Membership, error) {
 	rows, err := s.pool.Query(ctx, `
-		select m.id, m.user_id, coalesce(u.phone, ''), coalesce(u.email, ''), m.business_id, m.role, m.scope_group_ids, m.scope_outlet_ids, m.created_at
+		select m.id, m.user_id, coalesce(u.phone, ''), coalesce(u.email, ''), u.name, m.disabled_at is not null,
+		       m.business_id, m.role, m.scope_group_ids, m.scope_outlet_ids, m.created_at
 		from identity.membership m join identity.user_account u on u.id = m.user_id `+where+` order by m.created_at`, arg)
 	if err != nil {
 		return nil, err
 	}
 	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (Membership, error) {
 		var m Membership
-		err := r.Scan(&m.ID, &m.UserID, &m.Phone, &m.Email, &m.BusinessID, &m.Role, &m.ScopeGroupIDs, &m.ScopeOutletIDs, &m.CreatedAt)
+		err := r.Scan(&m.ID, &m.UserID, &m.Phone, &m.Email, &m.Name, &m.Disabled, &m.BusinessID, &m.Role, &m.ScopeGroupIDs, &m.ScopeOutletIDs, &m.CreatedAt)
 		return m, err
 	})
 }
@@ -98,6 +140,7 @@ func (s *Service) listMembers(ctx context.Context, where string, arg string) ([]
 // NewMember adds a portal user to the business, by email (with a
 // password the owner sets, for a new account) or by phone (OTP).
 type NewMember struct {
+	Name      string   `json:"name"`
 	Email     string   `json:"email"`
 	Password  string   `json:"password"`
 	Phone     string   `json:"phone"`
@@ -106,15 +149,23 @@ type NewMember struct {
 	OutletIDs []string `json:"outlet_ids"`
 }
 
-// AddMember invites someone by phone. The owner may add any role; an
-// admin may add area and outlet managers. The person signs in with OTP.
+// AddMember adds a person to the business. The owner may add any role; an
+// admin may add managers and cashiers; a manager may add cashiers for the
+// outlets they manage.
 func (s *Service) AddMember(ctx context.Context, scopes ScopeValidator, in NewMember) (Membership, error) {
-	sc, err := access.RequireAdmin(ctx)
+	sc, err := access.MustScope(ctx)
 	if err != nil {
 		return Membership{}, err
 	}
 	if !access.ValidRole(in.Role) {
-		return Membership{}, httpx.BadRequest("role must be owner, admin, area_manager or outlet_manager")
+		return Membership{}, httpx.BadRequest("role must be owner, admin, area_manager, outlet_manager or cashier")
+	}
+	if in.Role == access.RoleCashier {
+		if !allAllowed(sc, in.OutletIDs) {
+			return Membership{}, httpx.BadRequest("a cashier needs outlet_ids you manage")
+		}
+	} else if !sc.IsAdmin() {
+		return Membership{}, access.ErrForbidden
 	}
 	if (in.Role == access.RoleOwner || in.Role == access.RoleAdmin) && sc.Role != access.RoleOwner {
 		return Membership{}, access.ErrForbidden
@@ -126,10 +177,10 @@ func (s *Service) AddMember(ctx context.Context, scopes ScopeValidator, in NewMe
 		if len(in.GroupIDs) == 0 {
 			return Membership{}, httpx.BadRequest("an area manager needs group_ids")
 		}
-	case access.RoleOutletManager:
+	case access.RoleOutletManager, access.RoleCashier:
 		in.GroupIDs = nil
 		if len(in.OutletIDs) == 0 {
-			return Membership{}, httpx.BadRequest("an outlet manager needs outlet_ids")
+			return Membership{}, httpx.BadRequest("an outlet manager or cashier needs outlet_ids")
 		}
 	}
 	if err := scopes.ValidateScope(ctx, sc.BusinessID, in.GroupIDs, in.OutletIDs); err != nil {
@@ -170,8 +221,9 @@ func (s *Service) AddMember(ctx context.Context, scopes ScopeValidator, in NewMe
 					return httpx.BadRequest("password is required for a new account")
 				}
 				m.UserID = ids.New("usr")
-				_, err = tx.Exec(ctx, `insert into identity.user_account (id, email, password_hash, password_salt) values ($1, $2, $3, $4)`,
-					m.UserID, email, hash, salt)
+				m.Name = strings.TrimSpace(in.Name)
+				_, err = tx.Exec(ctx, `insert into identity.user_account (id, email, name, password_hash, password_salt) values ($1, $2, $3, $4, $5)`,
+					m.UserID, email, m.Name, hash, salt)
 			}
 		} else {
 			err = tx.QueryRow(ctx, `
@@ -200,4 +252,141 @@ func nonNil(s []string) []string {
 		return []string{}
 	}
 	return s
+}
+
+// MemberUpdate changes a person from the portal. Empty fields are kept.
+type MemberUpdate struct {
+	Name      string   `json:"name"`
+	Password  string   `json:"password"`
+	Disabled  *bool    `json:"disabled"`
+	OutletIDs []string `json:"outlet_ids"` // outlet managers and cashiers
+}
+
+// UpdateMember lets the owner or admin (or a manager, for cashiers of
+// their outlets) rename, reset the password of, move or disable someone.
+// Name and password are account-wide, so they can only be changed for
+// accounts that belong to this business alone. Every change that removes
+// access publishes AccessChanged, which ends the person's POS sessions.
+func (s *Service) UpdateMember(ctx context.Context, scopes ScopeValidator, memberID string, in MemberUpdate) error {
+	sc, err := access.MustScope(ctx)
+	if err != nil {
+		return err
+	}
+	var m Membership
+	err = s.pool.QueryRow(ctx, `select user_id, role, scope_outlet_ids from identity.membership where id = $1 and business_id = $2`,
+		memberID, sc.BusinessID).Scan(&m.UserID, &m.Role, &m.ScopeOutletIDs)
+	if db.IsNoRows(err) {
+		return httpx.ErrNotFound
+	}
+	if err != nil {
+		return err
+	}
+	switch {
+	case m.UserID == sc.UserID:
+		return httpx.BadRequest("change your own account under Akun")
+	case m.Role == access.RoleOwner && sc.Role != access.RoleOwner,
+		m.Role == access.RoleAdmin && sc.Role != access.RoleOwner,
+		!sc.IsAdmin() && (m.Role != access.RoleCashier || !allAllowed(sc, m.ScopeOutletIDs)):
+		return access.ErrForbidden
+	}
+	if in.Name != "" || in.Password != "" {
+		var elsewhere int
+		if err := s.pool.QueryRow(ctx, `select count(*) from identity.membership where user_id = $1 and business_id <> $2`,
+			m.UserID, sc.BusinessID).Scan(&elsewhere); err != nil {
+			return err
+		}
+		if elsewhere > 0 {
+			return httpx.NewError(http.StatusForbidden, "shared_account", "this account is also used in another business; the person changes it themselves")
+		}
+	}
+	var salt, hash []byte
+	if in.Password != "" {
+		if err := checkPassword(in.Password); err != nil {
+			return err
+		}
+		if salt, hash, err = hashPassword(in.Password); err != nil {
+			return err
+		}
+	}
+	if in.OutletIDs != nil {
+		if m.Role != access.RoleCashier && m.Role != access.RoleOutletManager {
+			return httpx.BadRequest("only outlet managers and cashiers have outlet_ids")
+		}
+		if !allAllowed(sc, in.OutletIDs) {
+			return access.ErrForbidden
+		}
+		if err := scopes.ValidateScope(ctx, sc.BusinessID, nil, in.OutletIDs); err != nil {
+			return err
+		}
+	}
+	return db.InTx(ctx, s.pool, func(tx pgx.Tx) error {
+		lostAccess := false
+		if n := strings.TrimSpace(in.Name); n != "" {
+			if _, err := tx.Exec(ctx, `update identity.user_account set name = $2 where id = $1`, m.UserID, n); err != nil {
+				return err
+			}
+		}
+		if hash != nil {
+			if _, err := tx.Exec(ctx, `update identity.user_account set password_hash = $2, password_salt = $3 where id = $1`, m.UserID, hash, salt); err != nil {
+				return err
+			}
+			if _, err := tx.Exec(ctx, `update identity.session set revoked_at = now() where user_id = $1 and revoked_at is null`, m.UserID); err != nil {
+				return err
+			}
+			lostAccess = true
+		}
+		if in.OutletIDs != nil {
+			if _, err := tx.Exec(ctx, `update identity.membership set scope_outlet_ids = $2 where id = $1`, memberID, in.OutletIDs); err != nil {
+				return err
+			}
+			lostAccess = true
+		}
+		if in.Disabled != nil {
+			q := `update identity.membership set disabled_at = null where id = $1`
+			if *in.Disabled {
+				q = `update identity.membership set disabled_at = coalesce(disabled_at, now()) where id = $1`
+				lostAccess = true
+			}
+			if _, err := tx.Exec(ctx, q, memberID); err != nil {
+				return err
+			}
+		}
+		if lostAccess && s.onAccess != nil {
+			return s.onAccess(ctx, tx, contracts.AccessChanged{UserID: m.UserID, BusinessID: sc.BusinessID})
+		}
+		return nil
+	})
+}
+
+// POSGrant is where an account may work on the POS.
+type POSGrant struct {
+	BusinessID string
+	Role       string
+	OutletIDs  []string
+}
+
+// POSGrants lists, per active membership, the outlets the account may
+// sell at. Every role may use the POS within its outlet scope.
+func (s *Service) POSGrants(ctx context.Context, userID string) ([]POSGrant, error) {
+	ms, err := s.listMembers(ctx, `where m.user_id = $1 and m.disabled_at is null`, userID)
+	if err != nil {
+		return nil, err
+	}
+	var out []POSGrant
+	for _, m := range ms {
+		sc, err := s.scopeOf(ctx, userID, m.BusinessID, m)
+		if err != nil {
+			return nil, err
+		}
+		outlets := sc.OutletIDs
+		if sc.AllOutlets {
+			if outlets, err = s.outlets.AllOutlets(ctx, m.BusinessID); err != nil {
+				return nil, err
+			}
+		}
+		if len(outlets) > 0 {
+			out = append(out, POSGrant{BusinessID: m.BusinessID, Role: m.Role, OutletIDs: outlets})
+		}
+	}
+	return out, nil
 }

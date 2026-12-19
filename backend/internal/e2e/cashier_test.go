@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"net/http"
+	"strings"
 	"testing"
 	"time"
 )
@@ -32,6 +33,34 @@ func (e *env) pairPortal(owner, base, outletID string) string {
 	return e.call(http.MethodPost, "/v1/app/token", "", map[string]string{"refresh_token": rt}, http.StatusOK)["access_token"].(string)
 }
 
+// addCashier creates a cashier account (role cashier) for the outlets.
+func (e *env) addCashier(owner, base, name, email string, outlets ...string) map[string]any {
+	e.t.Helper()
+	return e.call(http.MethodPost, base+"/members", owner, map[string]any{
+		"name": name, "email": email, "password": "kasir-" + name, "role": "cashier", "outlet_ids": outlets,
+	}, http.StatusCreated)
+}
+
+// posLogin logs an account in on the POS app (one install) and returns
+// the device access token, the staff token and the POS profile id.
+func (e *env) posLogin(email, password, install string) (dev, staffTok, profile string) {
+	e.t.Helper()
+	code, out := e.login(map[string]any{"email": email, "password": password, "install_id": install})
+	if code != http.StatusOK {
+		e.t.Fatalf("POS login %s: %d %v", email, code, out)
+	}
+	dev = e.call(http.MethodPost, "/v1/app/token", "", map[string]string{"refresh_token": out["refresh_token"].(string)}, http.StatusOK)["access_token"].(string)
+	return dev, out["staff_token"].(string), out["member_id"].(string)
+}
+
+// cashierLogin creates a cashier for one outlet and logs them in.
+func (e *env) cashierLogin(owner, base, name, outlet string) (dev, staffTok, profile string) {
+	e.t.Helper()
+	email := strings.ToLower(name) + "@" + outlet + ".test"
+	e.addCashier(owner, base, name, email, outlet)
+	return e.posLogin(email, "kasir-"+name, "inst-"+name+"-"+outlet)
+}
+
 func TestCashierShiftAndLedger(t *testing.T) {
 	e := setup(t)
 	owner := e.signIn("081211112222", "+6281211112222")
@@ -45,29 +74,16 @@ func TestCashierShiftAndLedger(t *testing.T) {
 		t.Fatalf("static QR list has %d items", len(qs))
 	}
 
-	rina := e.call(http.MethodPost, base+"/staff", owner, map[string]any{"name": "Rina", "pin": "1234", "outlet_ids": []string{tebet}}, http.StatusCreated)["id"].(string)
-	budi := e.call(http.MethodPost, base+"/staff", owner, map[string]any{"name": "Budi", "pin": "5678", "outlet_ids": []string{kemang}}, http.StatusCreated)["id"].(string)
-	e.call(http.MethodPost, base+"/staff", owner, map[string]any{"name": "X", "pin": "12", "outlet_ids": []string{tebet}}, http.StatusBadRequest)
+	e.call(http.MethodPost, base+"/members", owner, map[string]any{"name": "X", "email": "x@kopi.test", "password": "123", "role": "cashier", "outlet_ids": []string{tebet}}, http.StatusBadRequest)
+	e.addCashier(owner, base, "Budi", "budi@kopi.test", kemang)
+	dev, staffTok, rina := e.cashierLogin(owner, base, "Rina", tebet)
 
-	dev := e.pairPortal(owner, base, tebet)
-
-	t.Run("device roster shows only staff of its outlet", func(t *testing.T) {
-		got := ids(e.app(http.MethodGet, "/staff", dev, "", nil, http.StatusOK)["staff"])
-		if len(got) != 1 || got[0] != rina {
-			t.Fatalf("roster = %v, want only Rina", got)
+	t.Run("a cashier logs in at their own outlet only", func(t *testing.T) {
+		code, out := e.login(map[string]any{"email": "budi@kopi.test", "password": "kasir-Budi", "install_id": "inst-budi", "outlet_id": tebet})
+		if code != http.StatusForbidden || errCode(out) != "no_outlet" {
+			t.Fatalf("Budi at Tebet: %d %v", code, out)
 		}
 	})
-
-	t.Run("PIN: wrong outlet and wrong PIN fail; five failures lock the device", func(t *testing.T) {
-		other := e.pairPortal(owner, base, tebet)
-		e.app(http.MethodPost, "/staff/sign-in", other, "", map[string]string{"member_id": budi, "pin": "5678"}, http.StatusUnauthorized)
-		for i := 0; i < 4; i++ {
-			e.app(http.MethodPost, "/staff/sign-in", other, "", map[string]string{"member_id": rina, "pin": "0000"}, http.StatusUnauthorized)
-		}
-		e.app(http.MethodPost, "/staff/sign-in", other, "", map[string]string{"member_id": rina, "pin": "1234"}, http.StatusTooManyRequests)
-	})
-
-	staffTok := e.app(http.MethodPost, "/staff/sign-in", dev, "", map[string]string{"member_id": rina, "pin": "1234"}, http.StatusOK)["staff_token"].(string)
 	e.app(http.MethodPost, "/cash-sales", dev, "", map[string]any{"amount": 1000, "client_request_id": "x"}, http.StatusUnauthorized)
 
 	t.Run("cash sale needs an open shift and is idempotent", func(t *testing.T) {
@@ -79,7 +95,10 @@ func TestCashierShiftAndLedger(t *testing.T) {
 		if a["id"] != b["id"] {
 			t.Fatalf("retry created a second entry: %v vs %v", a["id"], b["id"])
 		}
-		e.app(http.MethodPost, "/cash-sales", dev, staffTok, map[string]any{"amount": 22000, "client_request_id": "c2", "note": "Meja 4"}, http.StatusCreated)
+		c2 := e.app(http.MethodPost, "/cash-sales", dev, staffTok, map[string]any{"amount": 22000, "client_request_id": "c2", "note": "Meja 4"}, http.StatusCreated)
+		if c2["member_id"] != rina {
+			t.Fatalf("cash sale member %v, want Rina's POS profile %s", c2["member_id"], rina)
+		}
 	})
 
 	t.Run("static QRIS lands in the ledger without shift or cashier", func(t *testing.T) {

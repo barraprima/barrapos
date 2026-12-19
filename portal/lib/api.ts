@@ -65,6 +65,8 @@ export function friendly(err: unknown): string {
     bad_keys: "Server Key ditolak Midtrans. Cek lagi key dan lingkungannya (sandbox/production).",
     provider_unavailable: "Midtrans tidak bisa dihubungi. Coba lagi.",
     forbidden: "Anda tidak punya akses untuk ini.",
+    pos_only: "Akun kasir hanya bisa dipakai di aplikasi BarraPOS di HP outlet.",
+    shared_account: "Akun ini juga dipakai di usaha lain, jadi pemiliknya yang menggantinya sendiri.",
     conflict: err.message,
   };
   if (map[err.code]) return map[err.code];
@@ -76,7 +78,18 @@ export function friendly(err: unknown): string {
 
 // Shapes returned by the API -------------------------------------------
 
-export type Membership = { id: string; business_id: string; role: string; scope_outlet_ids: string[] };
+export type Membership = {
+  id: string;
+  user_id: string;
+  business_id: string;
+  role: string;
+  name: string;
+  email?: string;
+  phone?: string;
+  disabled: boolean;
+  scope_group_ids: string[];
+  scope_outlet_ids: string[];
+};
 export type Me = { user_id: string; email: string; name: string; memberships: Membership[] };
 export type Business = { id: string; name: string; time_zone: string; business_day_cutoff: string };
 export type Outlet = {
@@ -88,7 +101,8 @@ export type Outlet = {
   settlement_mode: string;
   group_id?: string;
 };
-export type Staff = { id: string; name: string; email: string; outlet_ids: string[]; active: boolean };
+/** POS profile: the name on shifts and transactions. */
+export type Staff = { id: string; user_id: string; name: string };
 export type Entry = {
   id: string;
   outlet_id?: string;

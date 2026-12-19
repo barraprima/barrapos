@@ -17,6 +17,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/barraprima/barrapos/backend/internal/contracts"
 	"github.com/barraprima/barrapos/backend/internal/platform/access"
 	"github.com/barraprima/barrapos/backend/internal/platform/db"
 	"github.com/barraprima/barrapos/backend/internal/platform/httpx"
@@ -49,14 +50,17 @@ func (LogSender) SendOTP(ctx context.Context, phone, code string) error {
 type OutletResolver interface {
 	// OutletsInGroups returns outlet IDs of the business in the groups.
 	OutletsInGroups(ctx context.Context, businessID string, groupIDs []string) ([]string, error)
+	// AllOutlets returns every outlet ID of the business.
+	AllOutlets(ctx context.Context, businessID string) ([]string, error)
 }
 
 type Service struct {
-	pool    *pgxpool.Pool
-	sender  OTPSender
-	outlets OutletResolver
-	secret  []byte
-	now     func() time.Time
+	onAccess contracts.AccessChangedHandler
+	pool     *pgxpool.Pool
+	sender   OTPSender
+	outlets  OutletResolver
+	secret   []byte
+	now      func() time.Time
 }
 
 func NewService(pool *pgxpool.Pool, sender OTPSender, outlets OutletResolver, secret string) *Service {
@@ -255,3 +259,6 @@ func tokenHash(token string) []byte {
 	sum := sha256.Sum256([]byte(token))
 	return sum[:]
 }
+
+// SetOnAccessChanged subscribes to AccessChanged (staff ends POS sessions).
+func (s *Service) SetOnAccessChanged(h contracts.AccessChangedHandler) { s.onAccess = h }

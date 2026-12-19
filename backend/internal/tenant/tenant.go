@@ -281,3 +281,12 @@ func zoneAndCutoff(tz, cutoff string) (string, string, error) {
 	}
 	return tz, cutoff, nil
 }
+
+// AllOutlets returns every outlet ID of the business.
+func (s *Service) AllOutlets(ctx context.Context, businessID string) ([]string, error) {
+	rows, err := s.pool.Query(ctx, `select id from tenant.outlet where business_id = $1 order by name`, businessID)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, pgx.RowTo[string])
+}

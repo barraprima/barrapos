@@ -138,6 +138,16 @@ func (s *Service) RegisterBusiness(g *echo.Group, scopes ScopeValidator) {
 		}
 		return c.JSON(http.StatusCreated, m)
 	})
+	g.PATCH("/members/:id", func(c echo.Context) error {
+		var in MemberUpdate
+		if err := c.Bind(&in); err != nil {
+			return httpx.BadRequest("invalid JSON body")
+		}
+		if err := s.UpdateMember(c.Request().Context(), scopes, c.Param("id"), in); err != nil {
+			return err
+		}
+		return c.NoContent(http.StatusNoContent)
+	})
 }
 
 // SessionMiddleware requires a valid session (cookie or Bearer token).

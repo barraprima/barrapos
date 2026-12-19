@@ -435,9 +435,13 @@ Portal roles and scope are stored in `membership(user_id, business_id, role, sco
 
 ### 8.4 Staff, devices and shifts
 
-- `staff.member` belongs to the business; `staff.member_outlet` lists where they may work. On the device the cashier picks their name from the outlet's roster, then enters their PIN (4–6 digits, argon2id). PINs need not be unique.
-- The PIN check also checks that the cashier is assigned to the device's outlet. Five wrong PINs lock PIN entry on that device for 5 minutes.
-- A device belongs to exactly one outlet (unchanged). Deliveries stay per device.
+- **One account per person** (`identity.user_account`: email, password, name) with a **role per business** (`identity.membership`): owner, admin, area_manager, outlet_manager, **cashier**, each with an outlet scope. Decided 2026-12-19: roles alone decide access.
+  - **Cashier:** POS app only, at their outlets. The portal answers `403 pos_only`.
+  - **Owner, admin, managers:** the portal and the POS, within their scope.
+- **POS login** (`POST /v1/app/login`): the same email and password as the portal. If the account may work at several outlets (or businesses), the app asks which (`409 choose_outlet`). The phone gets a device at that outlet without a pairing code; the device is reused on later logins from the same app installation (`install_id`). Five wrong passwords lock the email for 5 minutes, on POS and portal alike.
+- `staff.member` is the account's **POS profile** in a business (created on first POS login); shifts and ledger entries point to it.
+- People are managed under **Tim** (`/members`): owner adds any role; admin adds managers and cashiers; a manager adds cashiers for their outlets. Name and password can only be reset for accounts used by this business alone. A password reset, disabling or an outlet change ends the person's POS sessions (`AccessChanged` event).
+- A device belongs to exactly one outlet. When a device is retired (Lepas, or its installation logs in at another outlet) its open shift closes as "HP dilepas, kas belum dihitung" (`DeviceRetired` event).
 - A shift belongs to one outlet and one device. Cash counts are per outlet.
 
 ### 8.5 Menu, price and tax resolution

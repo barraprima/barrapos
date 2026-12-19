@@ -14,6 +14,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"golang.org/x/crypto/argon2"
 
+	"github.com/barraprima/barrapos/backend/internal/contracts"
 	"github.com/barraprima/barrapos/backend/internal/platform/db"
 	"github.com/barraprima/barrapos/backend/internal/platform/httpx"
 	"github.com/barraprima/barrapos/backend/internal/platform/ids"
@@ -100,22 +101,36 @@ func (s *Service) SignUpOwner(ctx context.Context, in SignUp) (Session, error) {
 	return out, err
 }
 
-// LoginPassword checks email and password and opens a session. Five wrong
-// passwords lock the email for five minutes.
+// LoginPassword checks email and password and opens a portal session.
 func (s *Service) LoginPassword(ctx context.Context, rawEmail, password string) (Session, error) {
+	userID, _, err := s.CheckPassword(ctx, rawEmail, password)
+	if err != nil {
+		return Session{}, err
+	}
+	out := Session{UserID: userID, Email: strings.ToLower(strings.TrimSpace(rawEmail))}
+	err = db.InTx(ctx, s.pool, func(tx pgx.Tx) error {
+		var err error
+		out.Token, out.ExpiresAt, err = s.openSession(ctx, tx, out.UserID)
+		return err
+	})
+	return out, err
+}
+
+// CheckPassword verifies an account's email and password, for the portal
+// and the POS alike. Five wrong passwords lock the email for 5 minutes.
+func (s *Service) CheckPassword(ctx context.Context, rawEmail, password string) (userID, name string, err error) {
 	email := strings.ToLower(strings.TrimSpace(rawEmail))
 	if email == "" || password == "" {
-		return Session{}, httpx.BadRequest("email and password are required")
+		return "", "", httpx.BadRequest("email and password are required")
 	}
 	var lockedUntil *time.Time
 	_ = s.pool.QueryRow(ctx, `select locked_until from identity.login_lock where email = $1`, email).Scan(&lockedUntil)
 	if lockedUntil != nil && s.now().Before(*lockedUntil) {
-		return Session{}, errLoginLocked
+		return "", "", errLoginLocked
 	}
-	out := Session{Email: email}
 	var hash, salt []byte
-	err := s.pool.QueryRow(ctx, `select id, password_hash, password_salt from identity.user_account
-		where lower(email) = $1 and password_hash is not null`, email).Scan(&out.UserID, &hash, &salt)
+	err = s.pool.QueryRow(ctx, `select id, name, password_hash, password_salt from identity.user_account
+		where lower(email) = $1 and password_hash is not null`, email).Scan(&userID, &name, &hash, &salt)
 	if err != nil {
 		salt, hash = make([]byte, 16), nil // same work for unknown emails
 	}
@@ -127,17 +142,12 @@ func (s *Service) LoginPassword(ctx context.Context, rawEmail, password string) 
 			returning failures`, email).Scan(&failures)
 		if failures >= maxLoginFailures {
 			_, _ = s.pool.Exec(ctx, `update identity.login_lock set failures = 0, locked_until = $2 where email = $1`, email, s.now().Add(loginLockFor))
-			logx.Ctx(ctx).Warn().Msg("portal login locked after repeated failures")
+			logx.Ctx(ctx).Warn().Msg("login locked after repeated failures")
 		}
-		return Session{}, errLogin
+		return "", "", errLogin
 	}
 	_, _ = s.pool.Exec(ctx, `delete from identity.login_lock where email = $1`, email)
-	err = db.InTx(ctx, s.pool, func(tx pgx.Tx) error {
-		var err error
-		out.Token, out.ExpiresAt, err = s.openSession(ctx, tx, out.UserID)
-		return err
-	})
-	return out, err
+	return userID, name, nil
 }
 
 // ChangePassword sets a new password for the signed-in user and ends
@@ -162,8 +172,13 @@ func (s *Service) ChangePassword(ctx context.Context, userID, current, next, kee
 		if _, err := tx.Exec(ctx, `update identity.user_account set password_hash = $2, password_salt = $3 where id = $1`, userID, newHash, newSalt); err != nil {
 			return err
 		}
-		_, err := tx.Exec(ctx, `update identity.session set revoked_at = now() where user_id = $1 and revoked_at is null and token_hash <> $2`, userID, keep)
-		return err
+		if _, err := tx.Exec(ctx, `update identity.session set revoked_at = now() where user_id = $1 and revoked_at is null and token_hash <> $2`, userID, keep); err != nil {
+			return err
+		}
+		if s.onAccess != nil {
+			return s.onAccess(ctx, tx, contracts.AccessChanged{UserID: userID})
+		}
+		return nil
 	})
 }
 

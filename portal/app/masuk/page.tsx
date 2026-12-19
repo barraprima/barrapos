@@ -17,8 +17,24 @@ export default function MasukPage() {
   const { busy, error, run } = useAction();
 
   useEffect(() => {
-    if (!s.loading && s.me) router.replace(s.business ? "/" : "/mulai/");
-  }, [s.loading, s.me, s.business, router]);
+    if (!s.loading && s.me && !s.posOnly) router.replace(s.business ? "/" : "/mulai/");
+  }, [s.loading, s.me, s.posOnly, s.business, router]);
+
+  if (s.posOnly) {
+    return (
+      <div className="auth">
+        <div className="logo">📱</div>
+        <h1 style={{ fontSize: 24 }}>Akun kasir dipakai di aplikasi</h1>
+        <p className="muted">
+          {s.me?.email} adalah akun kasir. Masuk di aplikasi BarraPOS di HP outlet dengan email dan password yang sama.
+          Portal hanya untuk pemilik dan manajer.
+        </p>
+        <button className="btn block" onClick={() => s.logout()}>
+          Keluar
+        </button>
+      </div>
+    );
+  }
 
   const submit = (e: FormEvent) => {
     e.preventDefault();

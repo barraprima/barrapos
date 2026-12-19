@@ -9,6 +9,8 @@ const BIZ_KEY = "barrapos.business";
 
 type SessionState = {
   loading: boolean;
+  /** Signed in, but only with cashier roles: the portal is closed to them. */
+  posOnly: boolean;
   me: Me | null;
   business: Business | null;
   role: string;
@@ -25,6 +27,7 @@ const Ctx = createContext<SessionState | null>(null);
 
 export function SessionProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(true);
+  const [posOnly, setPosOnly] = useState(false);
   const [me, setMe] = useState<Me | null>(null);
   const [business, setBusiness] = useState<Business | null>(null);
   const [role, setRole] = useState("");
@@ -49,7 +52,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       const m = await api<Me>("GET", "/v1/portal/me");
       setMe(m);
       const saved = localStorage.getItem(BIZ_KEY);
-      const pick = m.memberships.find((x) => x.business_id === saved) ?? m.memberships[0];
+      const portal = m.memberships.filter((x) => x.role !== "cashier");
+      setPosOnly(m.memberships.length > 0 && portal.length === 0);
+      const pick = portal.find((x) => x.business_id === saved) ?? portal[0];
       if (pick) await loadBusiness(pick.business_id);
       else setBusiness(null);
     } catch {
@@ -66,6 +71,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   const value: SessionState = {
     loading,
+    posOnly,
     me,
     business,
     role,
@@ -103,9 +109,9 @@ export function useGuard(needBusiness = true) {
   const router = useRouter();
   useEffect(() => {
     if (s.loading) return;
-    if (!s.me) router.replace("/masuk/");
+    if (!s.me || s.posOnly) router.replace("/masuk/");
     else if (needBusiness && !s.business) router.replace("/mulai/");
-  }, [s.loading, s.me, s.business, needBusiness, router]);
+  }, [s.loading, s.me, s.posOnly, s.business, needBusiness, router]);
   return s;
 }
 

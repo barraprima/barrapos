@@ -44,4 +44,4 @@ export const methodLabel = (m: string) =>
   m === "cash" ? "Tunai" : m === "qris_static" ? "QRIS stiker" : "QRIS dinamis";
 
 export const roleLabel = (r: string) =>
-  ({ owner: "Pemilik", admin: "Admin", area_manager: "Manajer area", outlet_manager: "Manajer outlet" })[r] ?? r;
+  ({ owner: "Pemilik", admin: "Admin", area_manager: "Manajer area", outlet_manager: "Manajer outlet", cashier: "Kasir" })[r] ?? r;

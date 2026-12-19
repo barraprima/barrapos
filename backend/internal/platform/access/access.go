@@ -16,12 +16,17 @@ const (
 	RoleAdmin         = "admin"
 	RoleAreaManager   = "area_manager"
 	RoleOutletManager = "outlet_manager"
+	// RoleCashier works on the POS only and never reaches the portal.
+	RoleCashier = "cashier"
 )
 
-// ValidRole reports whether r is a portal role.
+// ValidRole reports whether r is a known role.
 func ValidRole(r string) bool {
-	return r == RoleOwner || r == RoleAdmin || r == RoleAreaManager || r == RoleOutletManager
+	return r == RoleOwner || r == RoleAdmin || r == RoleAreaManager || r == RoleOutletManager || r == RoleCashier
 }
+
+// ErrPOSOnly is returned when a cashier account calls the portal.
+var ErrPOSOnly = httpx.NewError(http.StatusForbidden, "pos_only", "cashier accounts can only use the BarraPOS app")
 
 // User is the signed-in portal user.
 type User struct {

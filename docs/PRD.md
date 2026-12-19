@@ -161,7 +161,7 @@ Structure and settlement:
 
 People and access:
 - **FR-27** Portal roles: **Owner** (everything), **Admin** (everything except billing and ownership), **Area manager** (the outlets in their groups), **Outlet manager** (their outlets only). Every list, report and export is filtered to the outlets the user may see.
-- **FR-28** Staff belong to the business and are assigned to one or more outlets. On the device, a cashier picks their name and enters their PIN; it works at any assigned outlet. A shift always belongs to one outlet.
+- **FR-28** One account per person (email and password) with a role per business: owner, admin, area manager, outlet manager or cashier, each scoped to outlets. Cashiers use only the POS app; owners and managers use the POS and the portal. On the outlet phone a person logs in with email and password and works at their assigned outlet (picking one if several); no pairing code or owner presence is needed. A shift always belongs to one outlet. Decided 2026-12-19.
 - **FR-29** A device is bound to one outlet. Moving a phone to another outlet means pairing it again.
 
 Menu, tax and receipts (Pro):

@@ -87,10 +87,12 @@ func Build(cfg config.Config, pool *pgxpool.Pool, runJobs bool, opts Options) (*
 	waker := push.LogWaker{}
 
 	workers := river.NewWorkers()
-	a.Staff = staff.NewService(pool, a.Tenant)
+	a.Staff = staff.NewService(pool)
 	a.Ledger = ledger.NewService(pool, a.Tenant, a.Staff)
 	a.Staff.SetCashTotals(a.Ledger)
-	a.Staff.SetLoginDeps(deviceRegistrar{a.Devices}, outletAdapter{a.Tenant})
+	a.Staff.SetLoginDeps(deviceRegistrar{a.Devices}, accountsAdapter{a.Identity}, outletAdapter{a.Tenant})
+	// identity publishes AccessChanged; staff ends that person's POS sessions.
+	a.Identity.SetOnAccessChanged(a.Staff.OnAccessChanged)
 	// device publishes DeviceRetired; staff closes that device's open shift.
 	a.Devices.SetOnRetired(a.Staff.OnDeviceRetired)
 
@@ -262,9 +264,31 @@ func (o outletAdapter) LookupPaymentOutlet(ctx context.Context, id string) (paym
 	return payments.Outlet{ID: out.ID, BusinessID: out.BusinessID, SettlementMode: out.SettlementMode}, err
 }
 
-func (o outletAdapter) OutletName(ctx context.Context, id string) (string, error) {
+func (o outletAdapter) OutletLabel(ctx context.Context, id string) (string, error) {
 	out, err := o.t.GetOutlet(ctx, id)
-	return out.Name, err
+	if err != nil {
+		return "", err
+	}
+	b, err := o.t.GetBusiness(ctx, out.BusinessID)
+	if err != nil {
+		return out.Name, nil
+	}
+	return b.Name + " · " + out.Name, nil
+}
+
+type accountsAdapter struct{ i *identity.Service }
+
+func (a accountsAdapter) CheckPassword(ctx context.Context, email, password string) (string, string, error) {
+	return a.i.CheckPassword(ctx, email, password)
+}
+
+func (a accountsAdapter) POSGrants(ctx context.Context, userID string) ([]staff.Grant, error) {
+	gs, err := a.i.POSGrants(ctx, userID)
+	out := make([]staff.Grant, 0, len(gs))
+	for _, g := range gs {
+		out = append(out, staff.Grant{BusinessID: g.BusinessID, OutletIDs: g.OutletIDs})
+	}
+	return out, err
 }
 
 type deviceRegistrar struct{ d *device.Service }
