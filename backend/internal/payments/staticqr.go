@@ -7,6 +7,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/labstack/echo/v4"
@@ -123,8 +124,31 @@ func (s *StaticQRs) Create(ctx context.Context, businessID string, in NewStaticQ
 	return q, err
 }
 
+// List returns the business's static QRs.
+func (s *StaticQRs) List(ctx context.Context, businessID string) ([]StaticQR, error) {
+	rows, err := s.pool.Query(ctx, `
+		select id, business_id, coalesce(account_id, ''), provider, provider_qr_ref, scope, coalesce(outlet_id, ''), announce_outlet_ids, created_at
+		from payments.static_qr where business_id = $1 order by created_at`, businessID)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, pgx.RowToStructByPos[StaticQR])
+}
+
 // RegisterBusiness adds portal routes (owner and admin only).
 func (s *StaticQRs) RegisterBusiness(g *echo.Group) {
+	g.GET("/static-qrs", func(c echo.Context) error {
+		ctx := c.Request().Context()
+		sc, err := access.RequireAdmin(ctx)
+		if err != nil {
+			return err
+		}
+		qs, err := s.List(ctx, sc.BusinessID)
+		if err != nil {
+			return err
+		}
+		return c.JSON(http.StatusOK, map[string]any{"items": qs})
+	})
 	g.POST("/static-qrs", func(c echo.Context) error {
 		ctx := c.Request().Context()
 		sc, err := access.RequireAdmin(ctx)

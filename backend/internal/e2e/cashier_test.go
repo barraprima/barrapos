@@ -41,6 +41,9 @@ func TestCashierShiftAndLedger(t *testing.T) {
 	kemang := e.call(http.MethodPost, base+"/outlets", owner, map[string]string{"name": "Kemang"}, http.StatusCreated)["id"].(string)
 	e.call(http.MethodPost, base+"/static-qrs", owner, map[string]any{"provider": "sandbox", "provider_qr_ref": "QR-L-TEBET", "scope": "outlet", "outlet_id": tebet}, http.StatusCreated)
 	e.call(http.MethodPost, base+"/static-qrs", owner, map[string]any{"provider": "sandbox", "provider_qr_ref": "QR-L-BIZ", "scope": "business", "announce_outlet_ids": []string{tebet, kemang}}, http.StatusCreated)
+	if qs := e.call(http.MethodGet, base+"/static-qrs", owner, nil, http.StatusOK)["items"].([]any); len(qs) != 2 {
+		t.Fatalf("static QR list has %d items", len(qs))
+	}
 
 	rina := e.call(http.MethodPost, base+"/staff", owner, map[string]any{"name": "Rina", "pin": "1234", "outlet_ids": []string{tebet}}, http.StatusCreated)["id"].(string)
 	budi := e.call(http.MethodPost, base+"/staff", owner, map[string]any{"name": "Budi", "pin": "5678", "outlet_ids": []string{kemang}}, http.StatusCreated)["id"].(string)
