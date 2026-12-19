@@ -7,6 +7,8 @@ import '../ui/theme.dart';
 import 'cashier_tab.dart';
 import 'feed_tab.dart';
 import 'paid_screen.dart';
+import 'pro/menu_tab.dart';
+import 'pro/orders_tab.dart';
 import 'settings_tab.dart';
 import 'shift_tab.dart';
 
@@ -23,6 +25,7 @@ class _HomeShellState extends State<HomeShell> {
   int tab = 0;
   late final StreamSubscription<PaymentEvent> sub;
   final feedKey = GlobalKey<FeedTabState>();
+  final ordersKey = GlobalKey<OrdersTabState>();
 
   @override
   void initState() {
@@ -47,12 +50,15 @@ class _HomeShellState extends State<HomeShell> {
   @override
   Widget build(BuildContext context) {
     final s = widget.session;
+    final pro = s.pro;
     final pages = [
-      CashierTab(session: s),
+      if (pro) MenuTab(session: s) else CashierTab(session: s),
+      if (pro) OrdersTab(key: ordersKey, session: s),
       FeedTab(key: feedKey, session: s),
       ShiftTab(session: s),
       SettingsTab(session: s),
     ];
+    if (tab >= pages.length) tab = 0;
     return Scaffold(
       body: IndexedStack(index: tab, children: pages),
       bottomNavigationBar: Container(
@@ -63,14 +69,19 @@ class _HomeShellState extends State<HomeShell> {
           selectedIndex: tab,
           onDestinationSelected: (i) {
             setState(() => tab = i);
-            if (i == 1) feedKey.currentState?.reload();
-            if (i == 2) widget.session.refreshShift();
+            final name = pro
+                ? ['kasir', 'pesanan', 'transaksi', 'shift', 'set'][i]
+                : ['kasir', 'transaksi', 'shift', 'set'][i];
+            if (name == 'pesanan') ordersKey.currentState?.reload();
+            if (name == 'transaksi') feedKey.currentState?.reload();
+            if (name == 'shift') widget.session.refreshShift();
           },
-          destinations: const [
-            NavigationDestination(icon: Icon(Icons.calculate_outlined), label: 'Kasir'),
-            NavigationDestination(icon: Icon(Icons.format_list_bulleted), label: 'Transaksi'),
-            NavigationDestination(icon: Icon(Icons.schedule), label: 'Shift'),
-            NavigationDestination(icon: Icon(Icons.settings_outlined), label: 'Pengaturan'),
+          destinations: [
+            const NavigationDestination(icon: Icon(Icons.calculate_outlined), label: 'Kasir'),
+            if (pro) const NavigationDestination(icon: Icon(Icons.receipt_long_outlined), label: 'Pesanan'),
+            const NavigationDestination(icon: Icon(Icons.format_list_bulleted), label: 'Transaksi'),
+            const NavigationDestination(icon: Icon(Icons.schedule), label: 'Shift'),
+            const NavigationDestination(icon: Icon(Icons.settings_outlined), label: 'Pengaturan'),
           ],
         ),
       ),

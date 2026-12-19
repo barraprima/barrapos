@@ -25,4 +25,17 @@ class Native {
   static Future<Map<String, dynamic>> health() async =>
       Map<String, dynamic>.from(await _m.invokeMethod('health') as Map);
   static Future<void> open(String what) => _m.invokeMethod(what);
+  static Future<void> openUrl(String url) => _m.invokeMethod('openUrl', {'url': url});
+
+  /// Prints text lines on the paired Bluetooth printer (ESC/POS).
+  static Future<void> printReceipt(List<String> lines) => _m.invokeMethod('printLines', {'lines': lines});
+  static Future<int> printerWidth() async => (await _m.invokeMethod('printerWidth') as int?) ?? 32;
+  static Future<List<Map<String, dynamic>>> bondedPrinters() async =>
+      ((await _m.invokeMethod('bondedPrinters') as List?) ?? [])
+          .map((e) => Map<String, dynamic>.from(e as Map))
+          .toList();
+  static Future<void> setPrinter(String address, String name, int width) =>
+      _m.invokeMethod('setPrinter', {'address': address, 'name': name, 'width': width});
+  static Future<Map<String, dynamic>> printerStatus() async =>
+      Map<String, dynamic>.from(await _m.invokeMethod('printerStatus') as Map);
 }

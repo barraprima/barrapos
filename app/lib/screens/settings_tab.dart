@@ -5,6 +5,7 @@ import '../core/session.dart';
 import '../ui/theme.dart';
 import '../ui/widgets.dart';
 import 'health_screen.dart';
+import 'pro/printer_screen.dart';
 
 class SettingsTab extends StatefulWidget {
   const SettingsTab({super.key, required this.session});
@@ -87,6 +88,17 @@ class _SettingsTabState extends State<SettingsTab> {
                 trailing: Switch(value: s.speak, onChanged: s.setSpeak),
               ),
             ]),
+            if (s.pro) ...[
+              const _Label('Pro'),
+              _Group([
+                _Item(
+                  icon: Icons.print_outlined,
+                  title: 'Printer',
+                  sub: s.autoPrint ? 'Struk dicetak otomatis' : 'Bluetooth, lebar kertas, cetak otomatis',
+                  onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => PrinterScreen(session: s))),
+                ),
+              ]),
+            ],
             const _Label('Pembayaran'),
             const _Group([
               _Item(
@@ -104,7 +116,15 @@ class _SettingsTabState extends State<SettingsTab> {
                 sub: 'Keluar supaya kasir lain bisa masuk',
                 onTap: () => confirmSignOut(context, s.signOut, s.staffName),
               ),
-              const _Item(icon: Icons.sell_outlined, title: 'Paket Basic', sub: 'Rp49.000 / outlet / bulan'),
+              _Item(
+                icon: Icons.sell_outlined,
+                title: s.pro ? 'Paket Pro' : 'Paket Basic',
+                sub: s.pro
+                    ? (s.me['plan'] == 'pro'
+                          ? 'Rp149.000 / outlet / bulan'
+                          : 'Uji coba gratis sampai ${_date(s.me['pro_trial_until'])}')
+                    : 'Rp49.000 / outlet / bulan · pemilik bisa mencoba Pro 30 hari di portal',
+              ),
             ]),
             const _Label('Lainnya'),
             _Group([
@@ -199,4 +219,12 @@ class _Item extends StatelessWidget {
       ),
     ),
   );
+}
+
+String _date(Object? iso) {
+  final d = DateTime.tryParse('${iso ?? ''}');
+  if (d == null) return '-';
+  const m = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+  final l = d.toLocal();
+  return '${l.day} ${m[l.month - 1]} ${l.year}';
 }

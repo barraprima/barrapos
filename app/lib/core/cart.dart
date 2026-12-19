@@ -1,0 +1,122 @@
+import 'dart:math';
+
+import 'package:flutter/foundation.dart';
+
+/// Menu as returned by GET /v1/app/menu.
+class MenuData {
+  MenuData(Map<String, dynamic> m)
+    : version = '${m['version'] ?? ''}',
+      categories = (m['categories'] as List? ?? []).cast<Map<String, dynamic>>(),
+      items = (m['items'] as List? ?? []).cast<Map<String, dynamic>>();
+  final String version;
+  final List<Map<String, dynamic>> categories;
+  final List<Map<String, dynamic>> items;
+}
+
+class CartLine {
+  CartLine({required this.item, required this.options, this.qty = 1, this.note = ''});
+  final Map<String, dynamic> item;
+
+  /// Chosen options: {id, name, price_delta, group}.
+  final List<Map<String, dynamic>> options;
+  int qty;
+  String note;
+
+  String get key => '${item['id']}|${options.map((o) => o['id']).join(',')}|$note';
+  int get unitPrice =>
+      (item['price'] as num).toInt() + options.fold(0, (a, o) => a + (o['price_delta'] as num).toInt());
+  int get total => unitPrice * qty;
+  String get optionText => options.map((o) => o['name']).join(', ');
+}
+
+/// The cashier's cart. Totals here are a preview with the same formula as
+/// the server; the server's order total is what gets paid.
+class Cart extends ChangeNotifier {
+  final lines = <CartLine>[];
+  String type = 'dine_in';
+  String table = '';
+  int discount = 0;
+  String clientRequestId = _newId();
+
+  static String _newId() => '${DateTime.now().microsecondsSinceEpoch}-${Random().nextInt(1 << 32)}';
+
+  int get count => lines.fold(0, (a, l) => a + l.qty);
+  int get subtotal => lines.fold(0, (a, l) => a + l.total);
+  int qtyOf(String itemId) => lines.where((l) => l.item['id'] == itemId).fold(0, (a, l) => a + l.qty);
+
+  void add(CartLine line) {
+    final same = lines.where((l) => l.key == line.key);
+    if (same.isNotEmpty) {
+      same.first.qty += line.qty;
+    } else {
+      lines.add(line);
+    }
+    _changed();
+  }
+
+  void setQty(CartLine line, int qty) {
+    if (qty <= 0) {
+      lines.remove(line);
+    } else {
+      line.qty = qty;
+    }
+    if (discount > subtotal) discount = subtotal;
+    _changed();
+  }
+
+  void setDiscount(int v) {
+    discount = v.clamp(0, subtotal);
+    _changed();
+  }
+
+  void setType(String t) {
+    type = t;
+    _changed();
+  }
+
+  void setTable(String t) {
+    table = t;
+    _changed();
+  }
+
+  void clear() {
+    lines.clear();
+    discount = 0;
+    table = '';
+    type = 'dine_in';
+    clientRequestId = _newId();
+    notifyListeners();
+  }
+
+  /// Any change makes a new order: a retry of the same cart reuses the id.
+  void _changed() {
+    clientRequestId = _newId();
+    notifyListeners();
+  }
+
+  Map<String, dynamic> toOrder() => {
+    'client_request_id': clientRequestId,
+    'type': type,
+    'table_label': table,
+    'discount': discount,
+    'lines': [
+      for (final l in lines)
+        {
+          'item_id': l.item['id'],
+          'qty': l.qty,
+          'option_ids': [for (final o in l.options) o['id']],
+          'note': l.note,
+        },
+    ],
+  };
+}
+
+/// Same rounding as the server: service on (subtotal - discount), PB1 on
+/// that plus service, each rounded half up. Rates in basis points.
+({int service, int tax, int total}) previewTotals(int subtotal, int discount, int serviceBp, int pb1Bp) {
+  int round(int v, int bp) => (v * bp + 5000) ~/ 10000;
+  final base = subtotal - discount;
+  final service = round(base, serviceBp);
+  final tax = round(base + service, pb1Bp);
+  return (service: service, tax: tax, total: base + service + tax);
+}

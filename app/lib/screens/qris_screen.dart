@@ -11,9 +11,12 @@ import 'paid_screen.dart';
 
 /// Dynamic QRIS for one amount. Paid only when the phone announces it.
 class QrisScreen extends StatefulWidget {
-  const QrisScreen({super.key, required this.session, required this.intent});
+  const QrisScreen({super.key, required this.session, required this.intent, this.onPaid});
   final Session session;
   final Map<String, dynamic> intent;
+
+  /// Screen to show once paid (Pro orders show the receipt).
+  final Widget Function(PaymentEvent p)? onPaid;
   @override
   State<QrisScreen> createState() => _QrisScreenState();
 }
@@ -56,7 +59,9 @@ class _QrisScreenState extends State<QrisScreen> {
     done = true;
     Navigator.of(context).pushReplacement(
       MaterialPageRoute(
-        builder: (_) => PaidScreen(session: widget.session, payment: p, note: '${widget.intent['note'] ?? ''}'),
+        builder: (_) =>
+            widget.onPaid?.call(p) ??
+            PaidScreen(session: widget.session, payment: p, note: '${widget.intent['note'] ?? ''}'),
       ),
       result: true,
     );

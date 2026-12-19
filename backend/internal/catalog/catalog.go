@@ -96,8 +96,9 @@ func (s *Service) MenuFor(ctx context.Context, businessID, outletID string, with
 		       coalesce(oi.price, i.base_price), oi.price, coalesce(oi.hidden, false), coalesce(oi.available, true), oi.sold_out_at, i.sort
 		from catalog.item i
 		left join catalog.outlet_item oi on oi.item_id = i.id and oi.outlet_id = $2
+		left join catalog.category c on c.id = i.category_id
 		where i.business_id = $1 and i.archived_at is null and (i.outlet_id is null or i.outlet_id = $2)
-		order by i.sort, i.name`, businessID, outletID)
+		order by coalesce(c.sort, 2147483647), c.name, i.sort, i.name`, businessID, outletID)
 	if err != nil {
 		return m, err
 	}

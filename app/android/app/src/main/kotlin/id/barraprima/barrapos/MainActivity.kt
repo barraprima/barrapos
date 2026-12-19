@@ -18,6 +18,7 @@ class MainActivity : FlutterActivity() {
         super.configureFlutterEngine(flutterEngine)
         val messenger = flutterEngine.dartExecutor.binaryMessenger
         val store = Store(this)
+        val printer = Printer(this)
 
         EventChannel(messenger, "barrapos/events").setStreamHandler(object : EventChannel.StreamHandler {
             override fun onListen(arguments: Any?, events: EventChannel.EventSink) {
@@ -84,6 +85,39 @@ class MainActivity : FlutterActivity() {
                 // Back on the home screen keeps the app alive in the background
                 // instead of closing it.
                 "background" -> { moveTaskToBack(true); result.success(null) }
+                "openUrl" -> {
+                    startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(call.argument<String>("url"))))
+                    result.success(null)
+                }
+                "printerStatus" -> result.success(mapOf("address" to printer.address, "name" to printer.name,
+                    "width" to printer.width, "permission" to printer.hasPermission()))
+                "printerWidth" -> result.success(printer.width)
+                "setPrinter" -> {
+                    printer.save(call.argument<String>("address") ?: "", call.argument<String>("name") ?: "",
+                        call.argument<Int>("width") ?: 32)
+                    result.success(null)
+                }
+                "bondedPrinters" -> {
+                    if (!printer.hasPermission()) {
+                        requestPermissions(arrayOf(android.Manifest.permission.BLUETOOTH_CONNECT), 7)
+                        result.error("permission", "bluetooth permission", null)
+                    } else io.execute {
+                        try {
+                            val list = printer.bonded()
+                            runOnUiThread { result.success(list) }
+                        } catch (e: Exception) {
+                            runOnUiThread { result.error("bluetooth", e.message, null) }
+                        }
+                    }
+                }
+                "printLines" -> io.execute {
+                    try {
+                        printer.print(call.argument<List<String>>("lines") ?: emptyList())
+                        runOnUiThread { result.success(null) }
+                    } catch (e: Exception) {
+                        runOnUiThread { result.error("print", e.message, null) }
+                    }
+                }
                 "sdk" -> result.success(Build.VERSION.SDK_INT)
                 else -> result.notImplemented()
             }

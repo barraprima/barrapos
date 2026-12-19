@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'api.dart';
+import 'cart.dart';
 import 'native.dart';
 
 /// unpaired and signedOut both show the login screen; signedOut means the
@@ -41,6 +42,42 @@ class Session extends ChangeNotifier {
   final _payments = StreamController<PaymentEvent>.broadcast();
   Stream<PaymentEvent> get payments => _payments.stream;
   SharedPreferences? _prefs;
+
+  bool get pro => me['pro'] == true;
+
+  /// Print the receipt automatically once an order is paid.
+  bool get autoPrint => _prefs?.getBool('auto_print') ?? false;
+  Future<void> setAutoPrint(bool on) async {
+    await _prefs?.setBool('auto_print', on);
+    notifyListeners();
+  }
+
+  int get serviceBp => (me['service_rate_bp'] as num? ?? 0).toInt();
+  int get pb1Bp => (me['pb1_rate_bp'] as num? ?? 0).toInt();
+
+  MenuData? menu;
+  final cart = Cart();
+
+  /// Loads the menu; the server answers 304 when nothing changed.
+  Future<MenuData?> loadMenu() async {
+    try {
+      final m = await api.get('/menu');
+      menu = MenuData(m);
+      notifyListeners();
+    } on ApiError catch (_) {
+      // Keep the cached menu when offline.
+    }
+    return menu;
+  }
+
+  /// Refreshes outlet details (Pro, tax rates) from /me.
+  Future<void> refreshMe() async {
+    try {
+      me = await api.get('/me');
+      await _prefs!.setString('me', jsonEncode(me));
+      notifyListeners();
+    } on ApiError catch (_) {}
+  }
 
   String get outletLabel {
     final b = '${me['business_name'] ?? ''}', o = '${me['outlet_name'] ?? ''}';
@@ -183,8 +220,10 @@ class Session extends ChangeNotifier {
   Future<void> unpair() async {
     await Native.unpair();
     final install = _prefs?.getString(_installKey);
+    final auto = _prefs?.getBool('auto_print');
     await _prefs?.clear();
     if (install != null) await _prefs?.setString(_installKey, install);
+    if (auto != null) await _prefs?.setBool('auto_print', auto);
     me = {};
     shift = null;
     await _clearStaff();

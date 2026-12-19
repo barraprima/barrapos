@@ -32,6 +32,7 @@ class Api {
 
   Future<Map<String, dynamic>> get(String path) => _send('GET', path);
   Future<Map<String, dynamic>> post(String path, [Object? body]) => _send('POST', path, body);
+  Future<Map<String, dynamic>> put(String path, [Object? body]) => _send('PUT', path, body);
 
   /// Unauthenticated app calls: pairing with a code, cashier login.
   static Future<Map<String, dynamic>> pair(String code, String name, String installId) =>
@@ -69,11 +70,9 @@ class Api {
     };
     final uri = Uri.parse('$apiBase/v1/app$path');
     try {
-      final r =
-          await (method == 'GET'
-                  ? http.get(uri, headers: headers)
-                  : http.post(uri, headers: headers, body: body == null ? null : jsonEncode(body)))
-              .timeout(const Duration(seconds: 15));
+      final req = http.Request(method, uri)..headers.addAll(headers);
+      if (body != null) req.body = jsonEncode(body);
+      final r = await http.Response.fromStream(await req.send().timeout(const Duration(seconds: 15)));
       return _decode(r);
     } on ApiError {
       rethrow;
