@@ -144,6 +144,7 @@ type NewMember struct {
 	Email     string   `json:"email"`
 	Password  string   `json:"password"`
 	Phone     string   `json:"phone"`
+	PIN       string   `json:"pin"` // POS PIN; with only a name it makes a POS-only account
 	Role      string   `json:"role"`
 	GroupIDs  []string `json:"group_ids"`
 	OutletIDs []string `json:"outlet_ids"`
@@ -189,10 +190,29 @@ func (s *Service) AddMember(ctx context.Context, scopes ScopeValidator, in NewMe
 	m := Membership{ID: ids.New("mem"), BusinessID: sc.BusinessID, Role: in.Role,
 		ScopeGroupIDs: nonNil(in.GroupIDs), ScopeOutletIDs: nonNil(in.OutletIDs)}
 	var (
-		phone, email string
-		salt, hash   []byte
+		phone, email     string
+		salt, hash       []byte
+		pinSalt, pinHash []byte
 	)
-	if in.Email != "" {
+	if in.PIN != "" {
+		if err := checkPIN(in.PIN); err != nil {
+			return Membership{}, err
+		}
+		if pinSalt, pinHash, err = hashPassword(in.PIN); err != nil {
+			return Membership{}, err
+		}
+	}
+	posOnly := in.Email == "" && in.Phone == ""
+	if posOnly {
+		// "Tambah kasir" in the app: a name and a PIN, no email. The
+		// person can only use the POS on phones already set up.
+		if in.Role != access.RoleCashier && in.Role != access.RoleOutletManager {
+			return Membership{}, httpx.BadRequest("only cashiers and outlet managers can be added without an email")
+		}
+		if strings.TrimSpace(in.Name) == "" || pinHash == nil {
+			return Membership{}, httpx.BadRequest("name and pin are required without an email")
+		}
+	} else if in.Email != "" {
 		if email, err = NormalizeEmail(in.Email); err != nil {
 			return Membership{}, err
 		}
@@ -213,7 +233,10 @@ func (s *Service) AddMember(ctx context.Context, scopes ScopeValidator, in NewMe
 	}
 	err = db.InTx(ctx, s.pool, func(tx pgx.Tx) error {
 		var err error
-		if email != "" {
+		if posOnly {
+			m.UserID, m.Name = ids.New("usr"), strings.TrimSpace(in.Name)
+			_, err = tx.Exec(ctx, `insert into identity.user_account (id, name) values ($1, $2)`, m.UserID, m.Name)
+		} else if email != "" {
 			// Existing account: link it. New account: needs a password.
 			err = tx.QueryRow(ctx, `select id from identity.user_account where lower(email) = $1`, email).Scan(&m.UserID)
 			if db.IsNoRows(err) {
@@ -233,6 +256,11 @@ func (s *Service) AddMember(ctx context.Context, scopes ScopeValidator, in NewMe
 		}
 		if err != nil {
 			return err
+		}
+		if pinHash != nil {
+			if _, err := tx.Exec(ctx, `update identity.user_account set pin_hash = $2, pin_salt = $3 where id = $1`, m.UserID, pinHash, pinSalt); err != nil {
+				return err
+			}
 		}
 		err = tx.QueryRow(ctx, `
 			insert into identity.membership (id, user_id, business_id, role, scope_group_ids, scope_outlet_ids)
@@ -258,6 +286,7 @@ func nonNil(s []string) []string {
 type MemberUpdate struct {
 	Name      string   `json:"name"`
 	Password  string   `json:"password"`
+	PIN       string   `json:"pin"` // reset the POS PIN
 	Disabled  *bool    `json:"disabled"`
 	OutletIDs []string `json:"outlet_ids"` // outlet managers and cashiers
 }
@@ -289,7 +318,7 @@ func (s *Service) UpdateMember(ctx context.Context, scopes ScopeValidator, membe
 		!sc.IsAdmin() && (m.Role != access.RoleCashier || !allAllowed(sc, m.ScopeOutletIDs)):
 		return access.ErrForbidden
 	}
-	if in.Name != "" || in.Password != "" {
+	if in.Name != "" || in.Password != "" || in.PIN != "" {
 		var elsewhere int
 		if err := s.pool.QueryRow(ctx, `select count(*) from identity.membership where user_id = $1 and business_id <> $2`,
 			m.UserID, sc.BusinessID).Scan(&elsewhere); err != nil {
@@ -305,6 +334,15 @@ func (s *Service) UpdateMember(ctx context.Context, scopes ScopeValidator, membe
 			return err
 		}
 		if salt, hash, err = hashPassword(in.Password); err != nil {
+			return err
+		}
+	}
+	var pinSalt, pinHash []byte
+	if in.PIN != "" {
+		if err := checkPIN(in.PIN); err != nil {
+			return err
+		}
+		if pinSalt, pinHash, err = hashPassword(in.PIN); err != nil {
 			return err
 		}
 	}
@@ -334,6 +372,11 @@ func (s *Service) UpdateMember(ctx context.Context, scopes ScopeValidator, membe
 				return err
 			}
 			lostAccess = true
+		}
+		if pinHash != nil {
+			if _, err := tx.Exec(ctx, `update identity.user_account set pin_hash = $2, pin_salt = $3 where id = $1`, m.UserID, pinHash, pinSalt); err != nil {
+				return err
+			}
 		}
 		if in.OutletIDs != nil {
 			if _, err := tx.Exec(ctx, `update identity.membership set scope_outlet_ids = $2 where id = $1`, memberID, in.OutletIDs); err != nil {

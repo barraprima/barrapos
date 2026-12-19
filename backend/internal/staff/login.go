@@ -25,6 +25,7 @@ type DeviceRegistrar interface {
 // Grant is where an account may use the POS (one per business).
 type Grant struct {
 	BusinessID string
+	Role       string
 	OutletIDs  []string
 }
 
@@ -32,6 +33,18 @@ type Grant struct {
 type Accounts interface {
 	CheckPassword(ctx context.Context, email, password string) (userID, name string, err error)
 	POSGrants(ctx context.Context, userID string) ([]Grant, error)
+	PeopleAt(ctx context.Context, businessID, outletID string) ([]Person, error)
+	MatchPIN(ctx context.Context, userID, pin string) (bool, error)
+	SetPIN(ctx context.Context, userID, pin string) error
+	HasPIN(ctx context.Context, userID string) (bool, error)
+}
+
+// Person is someone who may use the POS at an outlet.
+type Person struct {
+	UserID string `json:"user_id"`
+	Name   string `json:"name"`
+	Role   string `json:"role"`
+	HasPIN bool   `json:"has_pin"`
 }
 
 // OutletNames is implemented by the tenant module: "Kopi Senja · Tebet".
@@ -64,7 +77,9 @@ type LoginResult struct {
 	BusinessID   string `json:"business_id"`
 	OutletID     string `json:"outlet_id"`
 	DeviceID     string `json:"device_id"`
-	RefreshToken string `json:"refresh_token"`
+	RefreshToken string `json:"refresh_token,omitempty"`
+	Role         string `json:"role"`
+	HasPIN       bool   `json:"has_pin"`
 }
 
 // ChooseOutlet is returned (409) when the account must pick an outlet.
@@ -89,11 +104,11 @@ func (s *Service) Login(ctx context.Context, in LoginRequest) (LoginResult, erro
 	if err != nil {
 		return LoginResult{}, err
 	}
-	type place struct{ business, outlet string }
+	type place struct{ business, outlet, role string }
 	var places []place
 	for _, g := range grants {
 		for _, o := range g.OutletIDs {
-			places = append(places, place{g.BusinessID, o})
+			places = append(places, place{g.BusinessID, o, g.Role})
 		}
 	}
 	var r LoginResult
@@ -103,14 +118,14 @@ func (s *Service) Login(ctx context.Context, in LoginRequest) (LoginResult, erro
 	case in.OutletID != "":
 		for _, p := range places {
 			if p.outlet == in.OutletID {
-				r.BusinessID, r.OutletID = p.business, p.outlet
+				r.BusinessID, r.OutletID, r.Role = p.business, p.outlet, p.role
 			}
 		}
 		if r.OutletID == "" {
 			return LoginResult{}, errNoOutlet
 		}
 	case len(places) == 1:
-		r.BusinessID, r.OutletID = places[0].business, places[0].outlet
+		r.BusinessID, r.OutletID, r.Role = places[0].business, places[0].outlet, places[0].role
 	default:
 		choice := &ChooseOutlet{Code: "choose_outlet", Message: "pick the outlet you work at today"}
 		for _, p := range places {
@@ -131,6 +146,9 @@ func (s *Service) Login(ctx context.Context, in LoginRequest) (LoginResult, erro
 		return LoginResult{}, err
 	}
 	if r.StaffToken, err = s.startSession(ctx, r.MemberID, r.BusinessID, r.OutletID, r.DeviceID); err != nil {
+		return LoginResult{}, err
+	}
+	if r.HasPIN, err = s.accounts.HasPIN(ctx, userID); err != nil {
 		return LoginResult{}, err
 	}
 	logx.Ctx(ctx).Info().Str("user_id", userID).Str("device_id", r.DeviceID).Str("outlet_id", r.OutletID).Msg("POS login")

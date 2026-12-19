@@ -105,10 +105,10 @@ func TestProOrders(t *testing.T) {
 		if paid["status"] != "paid" || p["change"].(float64) != 21460 || p["amount"].(float64) != 78540 {
 			t.Fatalf("cash payment %v", paid)
 		}
-		var note string
-		_ = e.pool.QueryRow(e.ctx, `select note from ledger.entry where method = 'cash' and amount = 78540`).Scan(&note)
-		if note != "Pesanan A-0001" {
-			t.Fatalf("ledger note %q", note)
+		var note, orderID string
+		_ = e.pool.QueryRow(e.ctx, `select note, coalesce(order_id, '') from ledger.entry where method = 'cash' and amount = 78540`).Scan(&note, &orderID)
+		if note != "Pesanan A-0001" || orderID != o["id"] {
+			t.Fatalf("ledger note %q order %q", note, orderID)
 		}
 		e.app(http.MethodPost, "/orders/"+o["id"].(string)+"/cancel", dev, staffTok, nil, http.StatusConflict)
 	})
@@ -139,6 +139,11 @@ func TestProOrders(t *testing.T) {
 		got := e.app(http.MethodGet, "/orders/"+o["id"].(string), dev, "", nil, http.StatusOK)
 		if got["status"] != "paid" || got["payments"].([]any)[0].(map[string]any)["method"] != "qris" {
 			t.Fatalf("order after QRIS %v", got)
+		}
+		var qrisOrder string
+		_ = e.pool.QueryRow(e.ctx, `select coalesce(order_id, '') from ledger.entry where method = 'qris_dynamic'`).Scan(&qrisOrder)
+		if qrisOrder != o["id"] {
+			t.Fatalf("QRIS ledger order %q", qrisOrder)
 		}
 	})
 

@@ -25,6 +25,8 @@ type Shift struct {
 	OpenedAt       time.Time  `json:"opened_at"`
 	OpeningCash    int64      `json:"opening_cash"`
 	CashSales      int64      `json:"cash_sales"`
+	PettyIn        int64      `json:"petty_in"`
+	PettyOut       int64      `json:"petty_out"`
 	ExpectedCash   int64      `json:"expected_cash"`
 	ClosedAt       *time.Time `json:"closed_at,omitempty"`
 	CountedCash    *int64     `json:"counted_cash,omitempty"`
@@ -69,8 +71,7 @@ func (s *Service) CurrentShift(ctx context.Context) (Shift, error) {
 	if err != nil {
 		return Shift{}, err
 	}
-	sh.CashSales, err = s.cash.CashInShift(ctx, sh.ID)
-	sh.ExpectedCash = sh.OpeningCash + sh.CashSales
+	err = s.fillCash(ctx, &sh)
 	return sh, err
 }
 
@@ -100,11 +101,9 @@ func (s *Service) CloseShift(ctx context.Context, counted int64, reason string) 
 		if err != nil {
 			return err
 		}
-		sh.CashSales, err = s.cash.CashInShift(ctx, sh.ID)
-		if err != nil {
+		if err := s.fillCash(ctx, &sh); err != nil {
 			return err
 		}
-		sh.ExpectedCash = sh.OpeningCash + sh.CashSales
 		variance := counted - sh.ExpectedCash
 		if variance != 0 && reason == "" {
 			return httpx.NewError(http.StatusUnprocessableEntity, "reason_required", "explain the cash difference")
@@ -171,19 +170,32 @@ func (s *Service) ListShifts(ctx context.Context, outletID string, limit int) ([
 	if err != nil {
 		return nil, err
 	}
-	// Closed shifts keep expected cash; open ones are computed live.
+	// Closed shifts keep the expected cash stored at close; open ones are
+	// computed live. Sales and petty cash are always read from the ledger.
 	for i := range out {
 		sh := &out[i]
-		if sh.ClosedAt != nil {
-			sh.CashSales = sh.ExpectedCash - sh.OpeningCash
-			continue
-		}
-		if sh.CashSales, err = s.cash.CashInShift(ctx, sh.ID); err != nil {
+		stored := sh.ExpectedCash
+		if err := s.fillCash(ctx, sh); err != nil {
 			return nil, err
 		}
-		sh.ExpectedCash = sh.OpeningCash + sh.CashSales
+		if sh.ClosedAt != nil {
+			sh.ExpectedCash = stored
+		}
 	}
 	return out, nil
+}
+
+// fillCash sets cash sales, petty cash and expected cash from the ledger.
+func (s *Service) fillCash(ctx context.Context, sh *Shift) error {
+	var err error
+	if sh.CashSales, err = s.cash.CashInShift(ctx, sh.ID); err != nil {
+		return err
+	}
+	if sh.PettyIn, sh.PettyOut, err = s.cash.PettyInShift(ctx, sh.ID); err != nil {
+		return err
+	}
+	sh.ExpectedCash = sh.OpeningCash + sh.CashSales + sh.PettyIn - sh.PettyOut
+	return nil
 }
 
 func deviceAndCashier(ctx context.Context) (access.Device, access.Cashier, error) {
@@ -214,11 +226,11 @@ func (s *Service) OnDeviceRetired(ctx context.Context, tx pgx.Tx, e contracts.De
 	if err != nil {
 		return err
 	}
-	cash, err := s.cash.CashInShift(ctx, id)
-	if err != nil {
+	sh := Shift{ID: id, OpeningCash: opening}
+	if err := s.fillCash(ctx, &sh); err != nil {
 		return err
 	}
 	_, err = tx.Exec(ctx, `update staff.shift set closed_at = now(), expected_cash = $2, variance_reason = $3 where id = $1`,
-		id, opening+cash, "HP dilepas, kas belum dihitung")
+		id, sh.ExpectedCash, "HP dilepas, kas belum dihitung")
 	return err
 }

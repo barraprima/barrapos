@@ -54,6 +54,7 @@ type Entry struct {
 	MemberID    string    `json:"member_id,omitempty"`
 	Issuer      string    `json:"issuer,omitempty"`
 	Note        string    `json:"note,omitempty"`
+	OrderID     string    `json:"order_id,omitempty"`
 	OccurredAt  time.Time `json:"occurred_at"`
 }
 
@@ -68,7 +69,7 @@ func (s *Service) OnPaymentConfirmed(ctx context.Context, tx pgx.Tx, e contracts
 	return s.insert(ctx, tx, entryRow{
 		id: ids.New("led"), businessID: e.BusinessID, outletID: e.OutletID, day: day,
 		method: e.Source, amount: e.Amount, paymentID: e.PaymentID, issuer: e.Issuer, occurredAt: e.PaidAt,
-		shiftID: e.ShiftID, memberID: e.MemberID, deviceID: e.DeviceID, note: e.Note,
+		shiftID: e.ShiftID, memberID: e.MemberID, deviceID: e.DeviceID, note: e.Note, orderID: e.OrderRef,
 	})
 }
 
@@ -77,6 +78,8 @@ type CashSale struct {
 	Note            string     `json:"note"`
 	ClientRequestID string     `json:"client_request_id"`
 	OccurredAt      *time.Time `json:"occurred_at"` // when recorded offline; defaults to now
+	// OrderID links a Pro order (set by the orders module, not by the client).
+	OrderID string `json:"-"`
 }
 
 // RecordCashSale stores a cash sale from the device's open shift. It is
@@ -110,7 +113,7 @@ func (s *Service) RecordCashSale(ctx context.Context, in CashSale) (Entry, error
 	}
 	row := entryRow{id: ids.New("led"), businessID: dev.BusinessID, outletID: dev.OutletID, day: day, method: "cash",
 		amount: in.Amount, shiftID: shiftID, memberID: cashier.MemberID, deviceID: dev.ID, note: in.Note,
-		clientRequestID: in.ClientRequestID, occurredAt: at}
+		clientRequestID: in.ClientRequestID, occurredAt: at, orderID: in.OrderID}
 	err = db.InTx(ctx, s.pool, func(tx pgx.Tx) error { return s.insert(ctx, tx, row) })
 	var pgErr *pgconn.PgError
 	if errors.As(err, &pgErr) && pgErr.Code == "23505" {
@@ -243,23 +246,24 @@ type entryRow struct {
 	amount                                 int64
 	paymentID, shiftID, memberID, deviceID string
 	note, issuer, clientRequestID          string
+	orderID                                string
 	occurredAt                             time.Time
 }
 
 func (r entryRow) entry() Entry {
 	return Entry{ID: r.id, OutletID: r.outletID, BusinessDay: r.day.Format("2006-01-02"), Method: r.method, Kind: "sale",
 		Amount: r.amount, PaymentID: r.paymentID, ShiftID: r.shiftID, MemberID: r.memberID, Issuer: r.issuer,
-		Note: r.note, OccurredAt: r.occurredAt}
+		Note: r.note, OrderID: r.orderID, OccurredAt: r.occurredAt}
 }
 
 func (s *Service) insert(ctx context.Context, tx pgx.Tx, r entryRow) error {
 	_, err := tx.Exec(ctx, `
 		insert into ledger.entry (id, business_id, outlet_id, business_day, method, amount, payment_id, shift_id, member_id,
-			device_id, note, issuer, client_request_id, occurred_at)
+			device_id, note, issuer, client_request_id, occurred_at, order_id)
 		values ($1, $2, nullif($3, ''), $4, $5, $6, nullif($7, ''), nullif($8, ''), nullif($9, ''),
-			nullif($10, ''), $11, $12, nullif($13, ''), $14)`,
+			nullif($10, ''), $11, $12, nullif($13, ''), $14, nullif($15, ''))`,
 		r.id, r.businessID, r.outletID, r.day, r.method, r.amount, r.paymentID, r.shiftID, r.memberID,
-		r.deviceID, r.note, r.issuer, r.clientRequestID, r.occurredAt)
+		r.deviceID, r.note, r.issuer, r.clientRequestID, r.occurredAt, r.orderID)
 	if err != nil {
 		return err
 	}
@@ -273,12 +277,12 @@ func (s *Service) insert(ctx context.Context, tx pgx.Tx, r entryRow) error {
 }
 
 const selectEntries = `select id, coalesce(outlet_id, ''), to_char(business_day, 'YYYY-MM-DD'), method, kind, amount,
-	coalesce(payment_id, ''), coalesce(shift_id, ''), coalesce(member_id, ''), issuer, note, occurred_at from ledger.entry`
+	coalesce(payment_id, ''), coalesce(shift_id, ''), coalesce(member_id, ''), issuer, note, coalesce(order_id, ''), occurred_at from ledger.entry`
 
 func scanEntry(r pgx.CollectableRow) (Entry, error) {
 	var e Entry
 	err := r.Scan(&e.ID, &e.OutletID, &e.BusinessDay, &e.Method, &e.Kind, &e.Amount, &e.PaymentID, &e.ShiftID, &e.MemberID,
-		&e.Issuer, &e.Note, &e.OccurredAt)
+		&e.Issuer, &e.Note, &e.OrderID, &e.OccurredAt)
 	return e, err
 }
 

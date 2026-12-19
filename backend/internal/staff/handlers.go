@@ -30,6 +30,24 @@ func (s *Service) CashierMiddleware(next echo.HandlerFunc) echo.HandlerFunc {
 
 // RegisterDevice adds app routes that need only a device token.
 func (s *Service) RegisterDevice(g *echo.Group) {
+	g.GET("/people", func(c echo.Context) error {
+		ps, err := s.People(c.Request().Context())
+		if err != nil {
+			return err
+		}
+		return c.JSON(http.StatusOK, map[string]any{"people": ps})
+	})
+	g.POST("/pin-login", func(c echo.Context) error {
+		var in PINLogin
+		if err := c.Bind(&in); err != nil {
+			return httpx.BadRequest("invalid JSON body")
+		}
+		r, err := s.PinLogin(c.Request().Context(), in)
+		if err != nil {
+			return err
+		}
+		return c.JSON(http.StatusOK, r)
+	})
 	g.GET("/shifts/current", func(c echo.Context) error {
 		sh, err := s.CurrentShift(c.Request().Context())
 		if err != nil {
@@ -43,6 +61,18 @@ func (s *Service) RegisterDevice(g *echo.Group) {
 func (s *Service) RegisterCashier(g *echo.Group) {
 	g.POST("/staff/sign-out", func(c echo.Context) error {
 		if err := s.SignOut(c.Request().Context()); err != nil {
+			return err
+		}
+		return c.NoContent(http.StatusNoContent)
+	})
+	g.PUT("/me/pin", func(c echo.Context) error {
+		var in struct {
+			PIN string `json:"pin"`
+		}
+		if err := c.Bind(&in); err != nil {
+			return httpx.BadRequest("invalid JSON body")
+		}
+		if err := s.SetMyPIN(c.Request().Context(), in.PIN); err != nil {
 			return err
 		}
 		return c.NoContent(http.StatusNoContent)

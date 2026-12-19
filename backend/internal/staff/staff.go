@@ -19,6 +19,7 @@ import (
 // CashTotals is implemented by the ledger module.
 type CashTotals interface {
 	CashInShift(ctx context.Context, shiftID string) (int64, error)
+	PettyInShift(ctx context.Context, shiftID string) (in, out int64, err error)
 }
 
 type Service struct {

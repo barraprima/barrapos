@@ -32,6 +32,24 @@ func (s *Service) RegisterDevice(g *echo.Group) {
 
 // RegisterCashier adds app routes that need a signed-in cashier.
 func (s *Service) RegisterCashier(g *echo.Group) {
+	g.POST("/petty-cash", func(c echo.Context) error {
+		var in NewCashMove
+		if err := c.Bind(&in); err != nil {
+			return httpx.BadRequest("invalid JSON body")
+		}
+		m, err := s.RecordCashMove(c.Request().Context(), in)
+		if err != nil {
+			return err
+		}
+		return c.JSON(http.StatusCreated, m)
+	})
+	g.GET("/petty-cash", func(c echo.Context) error {
+		ms, err := s.PettyInCurrentShift(c.Request().Context())
+		if err != nil {
+			return err
+		}
+		return c.JSON(http.StatusOK, map[string]any{"items": ms})
+	})
 	g.POST("/cash-sales", func(c echo.Context) error {
 		var in CashSale
 		if err := c.Bind(&in); err != nil {
@@ -48,6 +66,17 @@ func (s *Service) RegisterCashier(g *echo.Group) {
 // RegisterBusiness adds portal routes: transactions and daily summary.
 // Dates are business days (YYYY-MM-DD); the default is the last 7 days.
 func (s *Service) RegisterBusiness(g *echo.Group) {
+	g.GET("/petty-cash", func(c echo.Context) error {
+		from, to, err := dayRange(c)
+		if err != nil {
+			return err
+		}
+		ms, err := s.PettyCash(c.Request().Context(), c.QueryParam("outlet_id"), from, to)
+		if err != nil {
+			return err
+		}
+		return c.JSON(http.StatusOK, map[string]any{"items": ms})
+	})
 	g.GET("/transactions", func(c echo.Context) error {
 		from, to, err := dayRange(c)
 		if err != nil {

@@ -185,6 +185,7 @@ func (a *App) RegisterAPI(e *echo.Echo) {
 	a.Staff.RegisterBusiness(biz)
 	a.Ledger.RegisterBusiness(biz)
 	a.Catalog.RegisterBusiness(biz)
+	a.Orders.RegisterBusiness(biz)
 
 	ops := e.Group("/v1/ops", a.opsAuth)
 	a.Tenant.RegisterOps(ops)
@@ -307,9 +308,30 @@ func (a accountsAdapter) POSGrants(ctx context.Context, userID string) ([]staff.
 	gs, err := a.i.POSGrants(ctx, userID)
 	out := make([]staff.Grant, 0, len(gs))
 	for _, g := range gs {
-		out = append(out, staff.Grant{BusinessID: g.BusinessID, OutletIDs: g.OutletIDs})
+		out = append(out, staff.Grant{BusinessID: g.BusinessID, Role: g.Role, OutletIDs: g.OutletIDs})
 	}
 	return out, err
+}
+
+func (a accountsAdapter) PeopleAt(ctx context.Context, businessID, outletID string) ([]staff.Person, error) {
+	ps, err := a.i.PeopleAt(ctx, businessID, outletID)
+	out := make([]staff.Person, 0, len(ps))
+	for _, p := range ps {
+		out = append(out, staff.Person(p))
+	}
+	return out, err
+}
+
+func (a accountsAdapter) MatchPIN(ctx context.Context, userID, pin string) (bool, error) {
+	return a.i.MatchPIN(ctx, userID, pin)
+}
+
+func (a accountsAdapter) SetPIN(ctx context.Context, userID, pin string) error {
+	return a.i.SetPIN(ctx, userID, pin)
+}
+
+func (a accountsAdapter) HasPIN(ctx context.Context, userID string) (bool, error) {
+	return a.i.HasPIN(ctx, userID)
 }
 
 type deviceRegistrar struct{ d *device.Service }
@@ -342,7 +364,7 @@ type menuAdapter struct{ c *catalog.Service }
 func (m menuAdapter) Price(ctx context.Context, businessID, outletID string, lines []orders.LineRequest) ([]orders.PricedLine, error) {
 	req := make([]catalog.LineRequest, len(lines))
 	for i, l := range lines {
-		req[i] = catalog.LineRequest(l)
+		req[i] = catalog.LineRequest{ItemID: l.ItemID, Qty: l.Qty, OptionIDs: l.OptionIDs, Note: l.Note}
 	}
 	priced, err := m.c.Price(ctx, businessID, outletID, req)
 	out := make([]orders.PricedLine, len(priced))
@@ -358,7 +380,7 @@ func (m menuAdapter) Price(ctx context.Context, businessID, outletID string, lin
 
 func (o outletAdapter) OutletInfo(ctx context.Context, id string) (orders.OutletInfo, error) {
 	out, err := o.t.GetOutlet(ctx, id)
-	return orders.OutletInfo{Name: out.Name, Address: out.Address, NPWPD: out.NPWPD, ServiceRateBP: out.ServiceRateBP,
+	return orders.OutletInfo{BusinessID: out.BusinessID, Name: out.Name, Address: out.Address, NPWPD: out.NPWPD, ServiceRateBP: out.ServiceRateBP,
 		PB1RateBP: out.PB1RateBP, Pro: out.Pro, TimeZone: out.TimeZone, Cutoff: out.BusinessDayCutoff}, err
 }
 
@@ -371,7 +393,7 @@ func (a intentAdapter) CreateOrderQRIS(ctx context.Context, orderID string, amou
 
 type cashAdapter struct{ l *ledger.Service }
 
-func (a cashAdapter) RecordCash(ctx context.Context, amount int64, note, crid string) (string, error) {
-	e, err := a.l.RecordCashSale(ctx, ledger.CashSale{Amount: amount, Note: note, ClientRequestID: crid})
+func (a cashAdapter) RecordCash(ctx context.Context, orderID string, amount int64, note, crid string) (string, error) {
+	e, err := a.l.RecordCashSale(ctx, ledger.CashSale{Amount: amount, Note: note, ClientRequestID: crid, OrderID: orderID})
 	return e.ID, err
 }

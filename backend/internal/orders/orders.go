@@ -33,6 +33,9 @@ type LineRequest struct {
 	Qty       int      `json:"qty"`
 	OptionIDs []string `json:"option_ids"`
 	Note      string   `json:"note"`
+	// A custom line ("Nominal") has no item_id: a name and an amount.
+	Name   string `json:"name,omitempty"`
+	Amount int64  `json:"amount,omitempty"`
 }
 
 type Option struct {
@@ -57,6 +60,7 @@ type Menu interface {
 }
 
 type OutletInfo struct {
+	BusinessID           string
 	Name, Address, NPWPD string
 	ServiceRateBP        int
 	PB1RateBP            int
@@ -84,7 +88,7 @@ type Payments interface {
 
 // Cash records a cash sale in the shift (ledger module).
 type Cash interface {
-	RecordCash(ctx context.Context, amount int64, note, clientRequestID string) (entryID string, err error)
+	RecordCash(ctx context.Context, orderID string, amount int64, note, clientRequestID string) (entryID string, err error)
 }
 
 type Service struct {
@@ -112,6 +116,7 @@ type Line struct {
 	Options   []Option `json:"options"`
 	Note      string   `json:"note,omitempty"`
 	LineTotal int64    `json:"line_total"`
+	Batch     int      `json:"batch"`
 }
 
 type Payment struct {
@@ -206,16 +211,22 @@ func (s *Service) Create(ctx context.Context, in NewOrder) (Order, error) {
 	if !info.Pro {
 		return Order{}, ErrPlanRequired
 	}
-	lines, err := s.menu.Price(ctx, dev.BusinessID, dev.OutletID, in.Lines)
+	lines, err := s.priceLines(ctx, dev.BusinessID, dev.OutletID, in.Lines)
 	if err != nil {
 		return Order{}, err
+	}
+	if label := strings.TrimSpace(in.TableLabel); label != "" && in.Type == "dine_in" {
+		if open, err := s.openBillAt(ctx, s.pool, dev.OutletID, label); err == nil {
+			return Order{}, &TableBusy{Code: "table_busy", Message: label + " already has an open bill", OrderID: open}
+		}
 	}
 	o := Order{ID: ids.New("ord"), OutletID: dev.OutletID, Status: "awaiting_payment", Source: "pos", Type: in.Type,
 		TableLabel: strings.TrimSpace(in.TableLabel), CustomerName: strings.TrimSpace(in.CustomerName), Note: strings.TrimSpace(in.Note),
 		ServiceRateBP: info.ServiceRateBP, PB1RateBP: info.PB1RateBP, MemberID: cashier.MemberID, Payments: []Payment{}}
 	for _, l := range lines {
 		o.Subtotal += l.LineTotal
-		o.Lines = append(o.Lines, Line(l))
+		o.Lines = append(o.Lines, Line{ItemID: l.ItemID, Name: l.Name, UnitPrice: l.UnitPrice, Qty: l.Qty, Options: l.Options,
+			Note: l.Note, LineTotal: l.LineTotal, Batch: 1})
 	}
 	if in.Discount < 0 || in.Discount > o.Subtotal {
 		return Order{}, httpx.BadRequest("discount must be between 0 and the subtotal")
@@ -249,16 +260,11 @@ func (s *Service) Create(ctx context.Context, in NewOrder) (Order, error) {
 			in.ClientRequestID, o.ReceiptToken).Scan(&o.CreatedAt); err != nil {
 			return err
 		}
-		for i, l := range o.Lines {
-			opts, _ := json.Marshal(l.Options)
-			if _, err := tx.Exec(ctx, `
-				insert into orders.order_line (id, order_id, item_id, name, unit_price, qty, options, note, line_total, sort)
-				values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
-				ids.New("oln"), o.ID, l.ItemID, l.Name, l.UnitPrice, l.Qty, opts, l.Note, l.LineTotal, i); err != nil {
-				return err
-			}
+		if _, err := tx.Exec(ctx, `insert into orders.order_batch (order_id, batch, member_id, client_request_id) values ($1, 1, $2, $3)`,
+			o.ID, cashier.MemberID, in.ClientRequestID); err != nil {
+			return err
 		}
-		return nil
+		return insertLines(ctx, tx, o.ID, 0, o.Lines)
 	})
 	var pgErr *pgconn.PgError
 	if errors.As(err, &pgErr) && pgErr.Code == "23505" {
@@ -269,6 +275,154 @@ func (s *Service) Create(ctx context.Context, in NewOrder) (Order, error) {
 	}
 	logx.Ctx(ctx).Info().Str("order_id", o.ID).Str("number", o.Number).Int64("total", o.Total).Msg("order created")
 	return o, nil
+}
+
+func insertLines(ctx context.Context, tx pgx.Tx, orderID string, sortFrom int, lines []Line) error {
+	for i, l := range lines {
+		opts, _ := json.Marshal(l.Options)
+		if _, err := tx.Exec(ctx, `
+			insert into orders.order_line (id, order_id, item_id, name, unit_price, qty, options, note, line_total, sort, batch)
+			values ($1, $2, nullif($3, ''), $4, $5, $6, $7, $8, $9, $10, $11)`,
+			ids.New("oln"), orderID, l.ItemID, l.Name, l.UnitPrice, l.Qty, opts, l.Note, l.LineTotal, sortFrom+i, l.Batch); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// priceLines prices menu lines from the catalog and custom "Nominal"
+// lines from their amount, keeping the cart order.
+func (s *Service) priceLines(ctx context.Context, businessID, outletID string, in []LineRequest) ([]PricedLine, error) {
+	if len(in) == 0 || len(in) > 100 {
+		return nil, httpx.BadRequest("an order needs 1 to 100 lines")
+	}
+	var menuLines []LineRequest
+	for _, l := range in {
+		if l.ItemID != "" {
+			menuLines = append(menuLines, l)
+		}
+	}
+	var priced []PricedLine
+	if len(menuLines) > 0 {
+		var err error
+		if priced, err = s.menu.Price(ctx, businessID, outletID, menuLines); err != nil {
+			return nil, err
+		}
+	}
+	out := make([]PricedLine, 0, len(in))
+	next := 0
+	for _, l := range in {
+		if l.ItemID != "" {
+			out = append(out, priced[next])
+			next++
+			continue
+		}
+		if l.Qty == 0 {
+			l.Qty = 1
+		}
+		name := strings.TrimSpace(l.Name)
+		if name == "" {
+			name = "Nominal"
+		}
+		if l.Amount <= 0 || l.Amount > 100_000_000 || l.Qty < 1 || l.Qty > 999 || len(name) > 60 || len(l.OptionIDs) > 0 {
+			return nil, httpx.BadRequest("a custom line needs an amount between 1 and 100.000.000 and no options")
+		}
+		out = append(out, PricedLine{Name: name, UnitPrice: l.Amount, Qty: l.Qty, Options: []Option{},
+			Note: strings.TrimSpace(l.Note), LineTotal: l.Amount * int64(l.Qty)})
+	}
+	return out, nil
+}
+
+// TableBusy is returned (409) when a table already has an open bill.
+type TableBusy struct {
+	Code    string `json:"code"`
+	Message string `json:"message"`
+	OrderID string `json:"order_id"`
+}
+
+func (e *TableBusy) Error() string { return e.Code }
+
+func (s *Service) openBillAt(ctx context.Context, q db.Querier, outletID, label string) (string, error) {
+	var id string
+	err := q.QueryRow(ctx, `select id from orders."order" where outlet_id = $1 and table_label = $2 and type = 'dine_in'
+		and status = 'awaiting_payment' order by created_at limit 1`, outletID, label).Scan(&id)
+	return id, err
+}
+
+// AddLines adds a batch of items to an open bill and reprices it. The
+// batch is one kitchen ticket. Idempotent on (order, client_request_id).
+type AddLines struct {
+	ClientRequestID string        `json:"client_request_id"`
+	Lines           []LineRequest `json:"lines"`
+}
+
+func (s *Service) AddLines(ctx context.Context, id string, in AddLines) (Order, error) {
+	dev, ok := access.DeviceFrom(ctx)
+	if !ok {
+		return Order{}, httpx.ErrUnauthorized
+	}
+	cashier, ok := access.CashierFrom(ctx)
+	if !ok {
+		return Order{}, access.ErrNoCashier
+	}
+	if in.ClientRequestID == "" || len(in.ClientRequestID) > 64 {
+		return Order{}, httpx.BadRequest("client_request_id is required")
+	}
+	lines, err := s.priceLines(ctx, dev.BusinessID, dev.OutletID, in.Lines)
+	if err != nil {
+		return Order{}, err
+	}
+	err = db.InTx(ctx, s.pool, func(tx pgx.Tx) error {
+		var status string
+		var discount int64
+		var serviceBP, pb1BP, batch, sortFrom int
+		err := tx.QueryRow(ctx, `select status, discount, service_rate_bp, pb1_rate_bp from orders."order"
+			where id = $1 and outlet_id = $2 for update`, id, dev.OutletID).Scan(&status, &discount, &serviceBP, &pb1BP)
+		if db.IsNoRows(err) {
+			return httpx.ErrNotFound
+		}
+		if err != nil {
+			return err
+		}
+		var seen int
+		_ = tx.QueryRow(ctx, `select count(*) from orders.order_batch where order_id = $1 and client_request_id = $2`, id, in.ClientRequestID).Scan(&seen)
+		if seen > 0 {
+			return nil // retried request
+		}
+		if status != "awaiting_payment" {
+			return errNotPayable
+		}
+		if err := tx.QueryRow(ctx, `select coalesce(max(batch), 0) + 1 from orders.order_batch where order_id = $1`, id).Scan(&batch); err != nil {
+			return err
+		}
+		if err := tx.QueryRow(ctx, `select count(*) from orders.order_line where order_id = $1`, id).Scan(&sortFrom); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, `insert into orders.order_batch (order_id, batch, member_id, client_request_id) values ($1, $2, $3, $4)`,
+			id, batch, cashier.MemberID, in.ClientRequestID); err != nil {
+			return err
+		}
+		add := make([]Line, 0, len(lines))
+		for _, l := range lines {
+			add = append(add, Line{ItemID: l.ItemID, Name: l.Name, UnitPrice: l.UnitPrice, Qty: l.Qty, Options: l.Options,
+				Note: l.Note, LineTotal: l.LineTotal, Batch: batch})
+		}
+		if err := insertLines(ctx, tx, id, sortFrom, add); err != nil {
+			return err
+		}
+		var subtotal int64
+		if err := tx.QueryRow(ctx, `select coalesce(sum(line_total), 0) from orders.order_line where order_id = $1`, id).Scan(&subtotal); err != nil {
+			return err
+		}
+		service, tax, total := Totals(subtotal, discount, serviceBP, pb1BP)
+		_, err = tx.Exec(ctx, `update orders."order" set subtotal = $2, service = $3, tax = $4, total = $5 where id = $1`,
+			id, subtotal, service, tax, total)
+		return err
+	})
+	if err != nil {
+		return Order{}, err
+	}
+	return s.Get(ctx, id)
 }
 
 func token() (string, error) {
@@ -300,14 +454,14 @@ func (s *Service) load(ctx context.Context, q db.Querier, where string, args ...
 	if err != nil {
 		return o, err
 	}
-	rows, err := q.Query(ctx, `select item_id, name, unit_price, qty, options, note, line_total from orders.order_line where order_id = $1 order by sort`, o.ID)
+	rows, err := q.Query(ctx, `select coalesce(item_id, ''), name, unit_price, qty, options, note, line_total, batch from orders.order_line where order_id = $1 order by sort`, o.ID)
 	if err != nil {
 		return o, err
 	}
 	o.Lines, err = pgx.CollectRows(rows, func(r pgx.CollectableRow) (Line, error) {
 		var l Line
 		var opts []byte
-		err := r.Scan(&l.ItemID, &l.Name, &l.UnitPrice, &l.Qty, &opts, &l.Note, &l.LineTotal)
+		err := r.Scan(&l.ItemID, &l.Name, &l.UnitPrice, &l.Qty, &opts, &l.Note, &l.LineTotal, &l.Batch)
 		_ = json.Unmarshal(opts, &l.Options)
 		return l, err
 	})
@@ -401,7 +555,7 @@ func (s *Service) PayCash(ctx context.Context, id string, tendered int64, client
 	due := o.Total - o.PaidAmount
 	amount := min(tendered, due)
 	change := tendered - amount
-	ref, err := s.cash.RecordCash(ctx, amount, "Pesanan "+o.Number, "order-"+clientRequestID)
+	ref, err := s.cash.RecordCash(ctx, o.ID, amount, "Pesanan "+o.Number, "order-"+clientRequestID)
 	if err != nil {
 		return Order{}, err
 	}
