@@ -88,7 +88,8 @@ Rules:
 | **Quiet button** | Text only, `accent-deep`. |
 | **Keypad** | 3×4 keys on `surface-2`, no borders, 26/600 digits, with "000" and ⌫ keys. Haptic feedback on press. |
 | **Amount display** | A label, then "Rp" small with the large amount, and a hint line below (change, minimum). |
-| **Item tile** | 2 columns on phone, 4–5 on tablet. White, a `line` border, name 15/600 on up to 2 lines, price 13 `ink-2`. Selected: `accent` border plus a quantity badge. Sold out: faded with a "Habis" pill. The first tile is **Tagih cepat** (`ink` background). |
+| **Item tile** | 2 columns on phone, 4–5 on tablet. White, a `line` border, name 15/600 on up to 2 lines, price 13 `ink-2`. Selected: `accent` border plus a quantity badge. Sold out: faded with a "Habis" pill. Menu items only. |
+| **Mode switch** | A segmented control at the top of Kasir (Pro): **Menu \| Nominal**. Nominal is the Basic keypad (fast charge). It remembers the last mode per phone. |
 | **Bill panel** | Lines (qty × name, options in a caption, amount right-aligned), then subtotal, discount, service, PB1, then a **Total** row in Amount L, then the primary button. |
 | **Cart bar** (phone) | An `ink` bar 64 tall floating above the tabs: "3 item · Rp 68.000" and **Lanjut →**. |
 | **Status pill** | Lunas (`paid-soft`/`paid`), Menunggu (`wait-soft`/`wait`), Batal (`surface-2`/`ink-2`), Ditolak (`problem-soft`/`problem`). |

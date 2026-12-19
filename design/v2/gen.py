@@ -55,6 +55,70 @@ def screen(name, title, group, body, kind='phone'):
     page(name, title, body, kind); SCREENS.append((name, title, group, kind))
 
 # ---------------- Entry ----------------
+screen('00-buka', 'Buka aplikasi (HP baru)', 'Mulai', STATUS + f'''
+<div style="padding:40px 24px 24px;flex:1;display:flex;flex-direction:column">
+ <div class="logo" style="width:56px;height:56px;font-size:26px">B</div>
+ <div class="g" style="font-size:32px;font-weight:800;line-height:1.08;letter-spacing:-.6px;margin-top:8px">Kasir dan soundbox QRIS di HP Anda.</div>
+ <p style="color:var(--ink2);margin-top:10px">Setiap pembayaran QRIS diumumkan dengan suara. Bukan screenshot.</p>
+ <div style="flex:1"></div>
+ <div class="card" style="padding:18px;margin-bottom:12px">
+  <div style="display:flex;gap:12px;align-items:center">{ic('store',26,'#FF6100')}<div class="grow"><div class="g" style="font-size:18px;font-weight:700">Saya pemilik usaha</div><div style="color:var(--ink2);font-size:14px">Daftarkan usaha, 5 menit</div></div>{ic('chev',22,'#A8A29E')}</div>
+ </div>
+ <div class="card" style="padding:18px">
+  <div style="display:flex;gap:12px;align-items:center">{ic('user',26,'#17181C')}<div class="grow"><div class="g" style="font-size:18px;font-weight:700">Saya sudah punya akun</div><div style="color:var(--ink2);font-size:14px">Kasir, manajer, atau pemilik: masuk dengan email</div></div>{ic('chev',22,'#A8A29E')}</div>
+ </div>
+ <p style="color:var(--ink2);font-size:13px;text-align:center;margin-top:16px">Kasir baru? Minta akun ke pemilik atau manajer outlet.</p>
+</div>''')
+
+def box(x, y, w, title, sub, kind=''):
+    bg = {'start':'var(--ink)','end':'var(--paid-soft)','acc':'var(--accent-soft)'}.get(kind,'var(--surface)')
+    col = '#fff' if kind=='start' else 'var(--ink)'
+    bd = {'end':'#BFE3C9','acc':'var(--accent)'}.get(kind,'var(--line)')
+    sc = '#d6d3d1' if kind=='start' else 'var(--ink2)'
+    return f'<div style="position:absolute;left:{x}px;top:{y}px;width:{w}px;background:{bg};color:{col};border:1.5px solid {bd};border-radius:14px;padding:12px 14px"><div class="g" style="font-weight:700;font-size:16px">{title}</div><div style="font-size:13px;color:{sc};margin-top:2px">{sub}</div></div>'
+def arrow(x1, y1, x2, y2, label='', lx=None, ly=None):
+    lx = (x1+x2)/2+8 if lx is None else lx
+    ly = (y1+y2)/2+4 if ly is None else ly
+    lab = f'<text x="{lx}" y="{ly}" font-size="12.5" fill="#57534E" font-family="IBM Plex Sans">{label}</text>' if label else ''
+    return f'<line x1="{x1}" y1="{y1}" x2="{x2}" y2="{y2}" stroke="#A8A29E" stroke-width="1.8" marker-end="url(#a)"/>{lab}'
+ARROWS = ''.join([
+  arrow(250,144,250,168),
+  arrow(200,232,140,298,'HP baru',lx=60,ly=268), arrow(300,232,640,298,'HP sudah terpasang di outlet',lx=420,ly=252),
+  arrow(140,392,140,418,'pemilik baru',lx=56,ly=410), arrow(220,368,390,418,'punya akun',lx=318,ly=388),
+  arrow(140,484,140,534), arrow(140,600,140,650),
+  arrow(390,484,390,534,'akses > 1 outlet',lx=398,ly=513), arrow(390,600,390,650,'belum punya PIN',lx=398,ly=629),
+  arrow(640,368,640,418),
+  arrow(140,716,140,762), arrow(390,716,390,762), arrow(640,484,640,762,'PIN benar',lx=648,ly=620),
+])
+screen('00-alur', 'Alur masuk (peta)', 'Mulai', f'''<div style="position:relative;flex:1;padding:24px">
+ <div class="g" style="position:absolute;left:24px;top:20px;font-size:24px;font-weight:800">Pintu masuk aplikasi</div>
+ <div style="position:absolute;left:24px;top:54px;color:var(--ink2);font-size:14px">Satu akun per orang. HP terpasang di satu outlet. PIN untuk ganti orang di HP itu.</div>
+ <svg width="1194" height="834" style="position:absolute;left:0;top:0"><defs><marker id="a" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto"><path d="M0 0 10 5 0 10z" fill="#A8A29E"/></marker></defs>{ARROWS}</svg>
+ {box(150,96,200,'Buka aplikasi','',"start")}
+ {box(150,168,200,'HP ini sudah terpasang?','dicek otomatis')}
+ {box(40,298,200,'Buka aplikasi (HP baru)','pemilik baru / punya akun')}
+ {box(40,418,200,'Daftar','nama, email, password')}
+ {box(40,534,200,'Usaha & paket','outlet pertama, Basic / Pro')}
+ {box(40,650,200,'Buat PIN','4–6 angka')}
+ {box(290,418,200,'Masuk','email + password')}
+ {box(290,534,200,'Pilih outlet','HP ini dipasang di outlet itu')}
+ {box(290,650,200,'Buat PIN','sekali, berlaku di semua HP')}
+ {box(540,298,200,'Siapa yang bertugas?','orang yang boleh di outlet ini','acc')}
+ {box(540,418,200,'PIN','5 salah = kunci 5 menit')}
+ <div style="position:absolute;left:40px;top:762px;width:700px;background:var(--paid-soft);border:1.5px solid #BFE3C9;border-radius:14px;padding:12px 16px;display:flex;gap:10px;align-items:center"><div class="g" style="font-weight:700;font-size:16px">Buka shift</div><div style="color:var(--ink2);font-size:13px">bila belum ada shift terbuka di HP ini</div><div style="flex:1"></div>{ic('arrow',20,'#15803D',2)}<div class="g" style="font-weight:700;font-size:16px;color:var(--paid)">Kasir siap jualan</div></div>
+ <div style="position:absolute;left:780px;top:96px;width:380px" class="card pad">
+  <div class="g" style="font-weight:700;font-size:16px;margin-bottom:6px">Aturan</div>
+  <div style="font-size:14px;color:var(--ink2);line-height:1.6">
+  • HP terpasang tetap mengumumkan pembayaran walau tidak ada yang masuk.<br>
+  • Kasir tidak bisa daftar sendiri: akunnya dibuat pemilik / manajer (Tim).<br>
+  • Email + password hanya untuk HP baru, lupa PIN, dan portal.<br>
+  • Kasir hanya memakai aplikasi, tidak bisa membuka portal.<br>
+  • Kunci otomatis (opsional): minta PIN setelah 5/15/30 menit diam.<br>
+  • Pindah outlet: masuk dengan email di HP itu, HP pindah ke outlet baru.<br>
+  • Lupa PIN: masuk dengan email, atau pemilik mengatur ulang PIN.
+  </div></div>
+</div>''', 'tablet')
+
 screen('01-daftar', 'Daftar (pemilik)', 'Mulai', STATUS + f'''
 <div style="padding:28px 24px;flex:1;display:flex;flex-direction:column">
  <div class="logo">B</div>
@@ -146,7 +210,7 @@ screen('10-basic', 'Kasir Basic', 'Kasir', STATUS + hdr('Kopi Senja · Tebet', '
 
 MENU = [('Kopi Susu Senja','22.000',2),('Americano','20.000',0),('Cappuccino','26.000',0),('Caffe Latte','26.000',0),('Es Teh Manis','8.000',0),('Matcha Latte','28.000',-1),('Croissant','24.000',1)]
 EXTRA = [('Roti Bakar','18.000',0),('Kentang Goreng','20.000',0),('Pisang Goreng','15.000',0),('Nasi Goreng Senja','32.000',0),('Mie Goreng','28.000',0),('Teh Tarik','15.000',0),('Lemon Tea','16.000',0),('Air Mineral','6.000',0)]
-def tiles(cols=2, fast=True):
+def tiles(cols=2, fast=False):
     menu = MENU + (EXTRA if cols > 2 else [])
     t = f'<div class="tile fast">{ic("bolt",20,"#FF6100",2)}<div><div class="n">Tagih cepat</div><div class="p">Nominal bebas</div></div></div>' if fast else ''
     for n,p,q in menu:
@@ -154,23 +218,26 @@ def tiles(cols=2, fast=True):
         badge = f'<div class="q">{q}</div>' if q>0 else ('<span class="pill off" style="position:absolute;top:10px;right:10px">Habis</span>' if q<0 else '')
         t += f'<div class="tile {cls}"><div class="n" style="padding-right:{56 if q<0 else 26}px">{n}</div><div class="p">Rp {p}</div>{badge}</div>'
     return f'<div style="display:grid;grid-template-columns:repeat({cols},1fr);gap:10px">{t}</div>'
+def MODE(on): return f'<div class="seg" style="margin-bottom:12px"><div class="{"on" if on=="menu" else ""}">{ic("pesanan",16)} Menu</div><div class="{"on" if on=="nom" else ""}">{ic("kasir",16)} Nominal</div></div>'.replace('<svg','<svg style="vertical-align:-3px;margin-right:4px"')
 CHIPS = '<div class="chips"><span class="chip on">Favorit</span><span class="chip">Kopi</span><span class="chip">Non-kopi</span><span class="chip">Makanan</span><span class="chip">Snack</span></div>'
 screen('11-pro-menu', 'Kasir Pro: menu', 'Kasir', STATUS + hdr('Kopi Senja · Tebet', 'Rina · Meja 4', f'<div style="color:var(--ink2)">{ic("search",24)}</div><div class="av">RW</div>') + f'''
-<div class="body">{CHIPS}{tiles()}</div>
+<div class="body">{MODE('menu')}{CHIPS}{tiles()}</div>
 <div class="cartbar"><div class="grow"><div style="font-size:12px;color:#d6d3d1">3 item · Meja 4</div><div class="amt" style="font-size:22px;color:#fff"><span class="rp" style="color:#d6d3d1">Rp</span>68.000</div></div><div style="font-weight:700;display:flex;align-items:center;gap:6px">Lanjut {ic('arrow',20,'#FF6100',2.2)}</div></div>
 ''' + tabs('pesanan' if False else 'kasir', badge='2'))
 
-screen('12-tagih-cepat', 'Tagih cepat', 'Kasir', STATUS + hdr('Kopi Senja · Tebet', 'Rina') + f'<div class="body">{CHIPS}{tiles()}</div>' + tabs('kasir', badge='2') + f'''
-<div class="scrim"></div>
-<div class="sheet"><div class="grab"></div>
- <div style="display:flex;align-items:center;gap:8px">{ic('bolt',20,'#FF6100',2)}<div class="g" style="font-size:18px;font-weight:700">Tagih cepat</div></div>
- <div style="margin:10px 0 8px">{amt('15.000',40)}</div>
- <div class="input" style="margin-bottom:10px">Catatan: titip parkir</div>
- <div class="keys">{''.join(f'<div style="height:54px">{k}</div>' for k in ['1','2','3','4','5','6','7','8','9','000','0','⌫'])}</div>
- <div style="display:flex;gap:8px;margin-top:12px"><div class="btn" style="flex:1;font-size:15px">+ Keranjang</div><div class="btn" style="flex:1;font-size:15px">Tunai</div><div class="btn p" style="flex:1.2;font-size:15px">QRIS</div></div>
-</div>''')
+screen('12-nominal', 'Kasir Pro: mode Nominal', 'Kasir', STATUS + hdr('Kopi Senja · Tebet', 'Rina', '<div class="av">RW</div>') + f'''
+<div class="body">{MODE('nom')}
+ <div class="card pad">
+  <div style="display:flex;justify-content:space-between;align-items:center"><span style="color:var(--ink2)">Nominal</span>{SOUND}</div>
+  <div style="margin:4px 0 10px">{amt('15.000',44)}</div>
+  <div class="input">Catatan (opsional): titip parkir</div>
+ </div>
+ <div class="keys" style="margin-top:12px">{''.join(f'<div style="height:58px">{k}</div>' for k in ['1','2','3','4','5','6','7','8','9','000','0','⌫'])}</div>
+ <div style="display:flex;gap:10px;margin-top:12px"><div class="btn" style="flex:2">{ic('cash',20)} Tunai</div><div class="btn p" style="flex:3">{ic('qr',20,'#fff')} QRIS</div></div>
+ <div style="text-align:center;margin-top:10px;color:var(--accent-deep);font-weight:600;font-size:14px">+ Masukkan ke pesanan</div>
+</div>''' + tabs('kasir', badge='2'))
 
-screen('13-opsi', 'Pilih varian', 'Kasir', STATUS + hdr('Kopi Senja · Tebet', 'Rina') + f'<div class="body">{CHIPS}{tiles()}</div>' + tabs('kasir') + f'''
+screen('13-opsi', 'Pilih varian', 'Kasir', STATUS + hdr('Kopi Senja · Tebet', 'Rina') + f'<div class="body">{MODE("menu")}{CHIPS}{tiles()}</div>' + tabs('kasir') + f'''
 <div class="scrim"></div>
 <div class="sheet"><div class="grab"></div>
  <div style="display:flex"><div class="grow"><div class="g" style="font-size:20px;font-weight:700">Kopi Susu Senja</div><div style="color:var(--ink2)">Rp 22.000</div></div></div>
@@ -383,7 +450,7 @@ def bill_panel(title, sub, lines_html, total, cta, extra=''):
 screen('60-tablet-pro', 'Tablet: Kasir Pro', 'Tablet', rail('kasir', '1') + f'''
 <div style="flex:1;display:flex;flex-direction:column;padding:20px 24px 0;min-width:0">
  <div style="display:flex;align-items:center;gap:12px;margin-bottom:14px"><div class="grow"><div class="g" style="font-size:22px;font-weight:700">Kopi Senja · Tebet</div><div style="font-size:13px;color:var(--ink2)">Rina · shift 07:02</div></div><div class="input" style="width:280px;padding:10px 14px;display:flex;gap:8px;align-items:center">{ic('search',18,'#A8A29E')} Cari menu</div>{SOUND}</div>
- {CHIPS}
+ <div style="display:flex;gap:12px;align-items:center"><div style="width:280px">{MODE('menu').replace('margin-bottom:12px','margin-bottom:0')}</div><div class="grow">{CHIPS.replace('padding:2px 0 12px','padding:2px 0 0')}</div></div><div style="height:14px"></div>
  {tiles(4)}
 </div>''' + bill_panel('Pesanan baru', 'A-0142 · Rina', bill_lines(), '78.540', '<div class="btn" style="flex:1">Simpan ke meja</div><div class="btn p" style="flex:1.3">Bayar</div>', '<div style="padding:12px 0;border-top:1px solid var(--line);color:var(--accent-deep);font-weight:600">Tambah diskon · catatan</div>'), 'tablet')
 

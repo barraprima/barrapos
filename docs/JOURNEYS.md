@@ -18,6 +18,21 @@ Decisions taken on 2026-12-19:
 | Manajer outlet | Yes | Their outlets | Their outlets |
 | Admin / Pemilik | Yes | All outlets | Everything |
 
+## J0. Entry point (what the app shows when it opens)
+
+The entry map is mockup `00-alur`.
+
+| Phone state | First screen | Then |
+|---|---|---|
+| **New phone** (never set up) | **Buka aplikasi**: two choices, "Saya pemilik usaha" and "Saya sudah punya akun" | Owner: J1. Account: **Masuk** (email and password), then **Pilih outlet** if there are several, then **Buat PIN** if there is none yet, then the shift |
+| **Set up for an outlet** | **Siapa yang bertugas?** (the lock screen) | Name, then PIN, then **Buka shift** if no shift is open on this phone, then **Kasir** |
+| Signed in, not idle | The screen last used | Auto-lock (optional) returns to *Siapa yang bertugas?* |
+
+Rules:
+- There is no cashier self sign-up. Cashier accounts are created by the owner or a manager (Tim), and the welcome screen says so.
+- Email and password are only for a new phone, a forgotten PIN, moving the phone to another outlet, and the portal.
+- A set-up phone always announces payments, even on the lock screen.
+
 ## J1. Owner first run (about 5 minutes)
 
 1. **Install BarraPOS → Daftar:** name, email, password.
@@ -46,20 +61,17 @@ The soundbox keeps announcing on the lock screen and while nobody is signed in.
 - **QRIS nominal:** keypad, then **QRIS**. The QR shows with a countdown, and on payment the phone announces it and shows Lunas.
 - **Tunai:** keypad, then **Tunai**, then quick amounts and the change.
 
-## J4. Pro: fast charge (tagih cepat)
+## J4. Pro: fast charge (Kasir → Nominal)
 
-For items not on the menu, or a cashier in a hurry.
-
-1. Tap **Tagih cepat**, the first tile in the menu grid. A keypad opens.
-2. Enter the amount and an optional note.
-3. Tap **QRIS** or **Tunai** directly; no cart.
-4. The sale is stored as an order with one line, "Tagih cepat Rp …", so receipts and reports stay consistent.
-
-The cashier can also add the same amount to the cart with **+ Keranjang**, mixed with menu items.
+Fast charge is a **mode of the Kasir screen**, not a menu item: a switch at the top of Kasir reads **Menu | Nominal**.
+- **Nominal** is the same keypad as Basic: enter an amount and an optional note, then **QRIS** or **Tunai** directly, with no cart.
+- The sale is stored as an order with one line "Nominal" (and the note), so receipts and reports stay consistent.
+- **+ Masukkan ke pesanan** adds the amount as a line to the current cart instead, for example a custom item on a table's bill.
+- The switch remembers the last mode used on each phone, so a counter that mostly charges amounts stays on Nominal.
 
 ## J5. Pro: pay first (quick service)
 
-1. Menu: Favorit first, then categories and search. Tap an item; a sheet opens if it has options.
+1. Menu (Kasir in **Menu** mode): Favorit first, then categories and search. Tap an item; a sheet opens if it has options.
 2. Bill: on the right on a tablet, or behind the cart bar on a phone. Change quantities, notes, discount, and dine in or take away.
 3. **Bayar:** QRIS, Tunai or **Split** (part QRIS, part cash).
 4. **Lunas:** auto-print the receipt, or send it on WhatsApp, then start the next order.
