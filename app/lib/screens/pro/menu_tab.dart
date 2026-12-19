@@ -138,7 +138,7 @@ class _MenuTabState extends State<MenuTab> {
               ? const Padding(
                   padding: EdgeInsets.all(24),
                   child: Text(
-                    'Menu masih kosong. Pemilik bisa mengisinya di portal (Kelola → Menu).',
+                    'Menu masih kosong. Pemilik atau manajer bisa menambah produk di Lainnya → Produk.',
                     style: TextStyle(color: C.muted, fontSize: 16),
                   ),
                 )

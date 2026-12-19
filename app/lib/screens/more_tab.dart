@@ -10,6 +10,7 @@ import 'feed_tab.dart';
 import 'health_screen.dart';
 import 'home_shell.dart';
 import 'pro/printer_screen.dart';
+import 'pro/products_screen.dart';
 
 /// Lainnya: device, sound, printer, people, plan.
 class MoreTab extends StatefulWidget {
@@ -118,6 +119,20 @@ class _MoreTabState extends State<MoreTab> {
             if (s.pro) ...[
               const _Label('Pro'),
               _Group([
+                if (s.manages)
+                  _Item(
+                    icon: Icons.restaurant_menu,
+                    title: 'Produk',
+                    sub: 'Tambah dan ubah menu, harga, pilihan, stok',
+                    onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => ProductsScreen(session: s))),
+                  ),
+                if (s.manages)
+                  _Item(
+                    icon: Icons.table_restaurant_outlined,
+                    title: 'Meja',
+                    sub: 'Daftar meja outlet ini',
+                    onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => _Tables(session: s))),
+                  ),
                 _Item(
                   icon: Icons.receipt_long_outlined,
                   title: 'Transaksi',
@@ -335,6 +350,93 @@ class _ChangePinState extends State<_ChangePin> {
             PinPad(key: pad, error: error, busy: busy, onDone: done, button: first == null ? 'Lanjut' : 'Simpan PIN'),
           ],
         ),
+      ),
+    ),
+  );
+}
+
+/// The outlet's tables, one per line.
+class _Tables extends StatefulWidget {
+  const _Tables({required this.session});
+  final Session session;
+  @override
+  State<_Tables> createState() => _TablesState();
+}
+
+class _TablesState extends State<_Tables> {
+  final text = TextEditingController();
+  final count = TextEditingController();
+  bool loading = true, busy = false;
+
+  Session get s => widget.session;
+  String get path => '/manage/outlets/${s.me['outlet_id']}/tables';
+
+  @override
+  void initState() {
+    super.initState();
+    () async {
+      try {
+        final r = await s.call(() => s.api.get(path));
+        text.text = (r['tables'] as List? ?? []).map((t) => t['label']).join('\n');
+      } catch (e) {
+        if (mounted) showError(context, e);
+      }
+      if (mounted) setState(() => loading = false);
+    }();
+  }
+
+  Future<void> save() async {
+    setState(() => busy = true);
+    try {
+      final labels = text.text.split('\n').map((l) => l.trim()).where((l) => l.isNotEmpty).toList();
+      await s.call(() => s.api.put(path, {'labels': labels}));
+      if (!mounted) return;
+      toast(context, '${labels.length} meja disimpan');
+      Navigator.pop(context);
+    } catch (e) {
+      if (mounted) showError(context, e);
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('Meja')),
+    body: loading
+        ? const Center(child: CircularProgressIndicator())
+        : ListView(
+            padding: const EdgeInsets.all(16),
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: TextField(
+                      controller: count,
+                      keyboardType: TextInputType.number,
+                      decoration: const InputDecoration(hintText: 'Jumlah meja, mis. 12'),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  OutlinedButton(
+                    onPressed: () {
+                      final n = int.tryParse(count.text) ?? 0;
+                      if (n > 0) text.text = List.generate(n.clamp(1, 200), (i) => 'Meja ${i + 1}').join('\n');
+                    },
+                    child: const Text('Isi otomatis'),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              TextField(controller: text, maxLines: 14, decoration: const InputDecoration(hintText: 'Satu meja per baris')),
+              const SizedBox(height: 8),
+              const Text('Urutan di sini sama dengan urutan di Pesanan. Nama bebas, mis. Teras 1.', style: T.caption),
+            ],
+          ),
+    bottomNavigationBar: SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: PrimaryButton(label: 'Simpan', busy: busy, onPressed: save),
       ),
     ),
   );

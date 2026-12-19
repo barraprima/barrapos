@@ -33,6 +33,7 @@ class Api {
   Future<Map<String, dynamic>> get(String path) => _send('GET', path);
   Future<Map<String, dynamic>> post(String path, [Object? body]) => _send('POST', path, body);
   Future<Map<String, dynamic>> put(String path, [Object? body]) => _send('PUT', path, body);
+  Future<Map<String, dynamic>> send(String method, String path, [Object? body]) => _send(method, path, body);
 
   /// Unauthenticated app calls: pairing with a code, cashier login.
   static Future<Map<String, dynamic>> pair(String code, String name, String installId) =>

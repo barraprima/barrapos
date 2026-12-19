@@ -11,12 +11,12 @@ import 'more_tab.dart';
 import 'paid_screen.dart';
 import 'pro/menu_tab.dart';
 import 'pro/orders_tab.dart';
+import 'home_tab.dart';
 import 'shift_tab.dart';
-import 'summary_tab.dart';
 
-/// Pro: Kasir · Pesanan · Shift · Ringkasan* · Lainnya.
-/// Basic: Kasir · Transaksi · Shift · Ringkasan* · Lainnya.
-/// Ringkasan only for owners and managers. A tablet gets a side rail.
+/// Home · Pesanan · Kasir (floating, centre) · Shift · Lainnya, for every
+/// role. Basic outlets show Transaksi in the Pesanan slot. A tablet gets a
+/// side rail with the same sections.
 class HomeShell extends StatefulWidget {
   const HomeShell({super.key, required this.session});
   final Session session;
@@ -27,11 +27,11 @@ class HomeShell extends StatefulWidget {
 }
 
 class HomeShellState extends State<HomeShell> {
-  String tab = 'checkout';
+  String tab = 'home';
   late final StreamSubscription<PaymentEvent> sub;
   final feedKey = GlobalKey<FeedTabState>();
   final ordersKey = GlobalKey<OrdersTabState>();
-  final summaryKey = GlobalKey<SummaryTabState>();
+  final homeKey = GlobalKey<HomeTabState>();
 
   @override
   void initState() {
@@ -58,8 +58,8 @@ class HomeShellState extends State<HomeShell> {
         ordersKey.currentState?.reload();
       case 'transactions':
         feedKey.currentState?.reload();
-      case 'summary':
-        summaryKey.currentState?.reload();
+      case 'home':
+        homeKey.currentState?.reload();
       case 'shift':
         widget.session.refreshShift();
     }
@@ -72,13 +72,13 @@ class HomeShellState extends State<HomeShell> {
       listenable: s,
       builder: (context, _) {
         final tabs = <(String, String, IconData, Widget)>[
-          ('checkout', 'Kasir', Icons.point_of_sale_outlined, s.pro ? MenuTab(session: s) : CashierTab(session: s)),
+          ('home', 'Home', Icons.home_outlined, HomeTab(key: homeKey, session: s)),
           if (s.pro)
-            ('orders', 'Pesanan', Icons.table_restaurant_outlined, OrdersTab(key: ordersKey, session: s))
+            ('orders', 'Pesanan', Icons.receipt_long_outlined, OrdersTab(key: ordersKey, session: s))
           else
             ('transactions', 'Transaksi', Icons.receipt_long_outlined, FeedTab(key: feedKey, session: s)),
+          ('checkout', 'Kasir', Icons.point_of_sale, s.pro ? MenuTab(session: s) : CashierTab(session: s)),
           ('shift', 'Shift', Icons.payments_outlined, ShiftTab(session: s)),
-          if (s.manages) ('summary', 'Ringkasan', Icons.insights_outlined, SummaryTab(key: summaryKey, session: s)),
           ('more', 'Lainnya', Icons.more_horiz, MoreTab(session: s)),
         ];
         var index = tabs.indexWhere((t) => t.$1 == tab);
@@ -121,15 +121,79 @@ class HomeShellState extends State<HomeShell> {
             ),
           );
         }
+        final onCheckout = tabs[index].$1 == 'checkout';
+        Widget navItem((String, String, IconData, Widget) t) {
+          final on = t.$1 == tabs[index].$1;
+          return Expanded(
+            child: InkWell(
+              onTap: () => go(t.$1),
+              child: SizedBox(
+                height: 64,
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Icon(t.$3, color: on ? C.accentDeep : C.ink2),
+                    const SizedBox(height: 2),
+                    Text(
+                      t.$2,
+                      style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: on ? C.accentDeep : C.ink2),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          );
+        }
+
+        final side = tabs.where((t) => t.$1 != 'checkout').toList();
         return Scaffold(
-          body: stack,
-          bottomNavigationBar: Container(
-            decoration: const BoxDecoration(border: Border(top: BorderSide(color: C.line))),
-            child: NavigationBar(
-              selectedIndex: index,
-              labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
-              onDestinationSelected: (i) => go(tabs[i].$1),
-              destinations: [for (final t in tabs) NavigationDestination(icon: Icon(t.$3), label: t.$2)],
+          // Room for the floating Kasir button above the bar.
+          body: Padding(padding: const EdgeInsets.only(bottom: 26), child: stack),
+          floatingActionButtonLocation: FloatingActionButtonLocation.centerDocked,
+          floatingActionButton: SizedBox(
+            width: 68,
+            height: 68,
+            child: FloatingActionButton(
+              heroTag: 'checkout',
+              elevation: onCheckout ? 2 : 6,
+              backgroundColor: onCheckout ? C.accentDeep : C.accent,
+              foregroundColor: Colors.white,
+              shape: const CircleBorder(),
+              tooltip: 'Kasir',
+              onPressed: () => go('checkout'),
+              child: const Icon(Icons.point_of_sale, size: 30),
+            ),
+          ),
+          bottomNavigationBar: BottomAppBar(
+            color: C.surface,
+            elevation: 8,
+            shadowColor: const Color(0x2217181C),
+            padding: EdgeInsets.zero,
+            height: 68,
+            shape: const CircularNotchedRectangle(),
+            notchMargin: 6,
+            child: Row(
+              children: [
+                navItem(side[0]),
+                navItem(side[1]),
+                SizedBox(
+                  width: 84,
+                  child: Padding(
+                    padding: const EdgeInsets.only(top: 40),
+                    child: Text(
+                      'Kasir',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: onCheckout ? C.accentDeep : C.ink2,
+                      ),
+                    ),
+                  ),
+                ),
+                navItem(side[2]),
+                navItem(side[3]),
+              ],
             ),
           ),
         );

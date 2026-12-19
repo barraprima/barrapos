@@ -68,8 +68,10 @@ Rules:
 
 **Phone (portrait, 360–430 wide)**
 - Header with outlet, person avatar and sound status; content; bottom tab bar.
-- Pro tabs: **Kasir · Pesanan · Shift · Ringkasan* · Lainnya**. Ringkasan appears only for owners and managers.
-- Basic tabs: **Kasir · Transaksi · Shift · Ringkasan* · Lainnya**.
+- Tabs for every role: **Home · Pesanan · Kasir · Shift · Lainnya**. **Kasir** is a floating orange button in the centre of the bar.
+- Basic outlets show **Transaksi** in the Pesanan slot.
+- **Home:** today's sales (the shift for cashiers, the outlet for owners and managers), quick actions (Kasir, Kas keluar, Ganti kasir, Produk), the drawer, open bills and the latest payments. Owners and managers also see the last 7 days.
+- **Lainnya → Produk** (owners and managers, Pro): add and edit items, categories, prices, options, outlet price and stock. **Lainnya → Meja** edits the table list.
 
 **Tablet (landscape, 1024–1366 wide)**
 - A side rail (88 wide, `ink`) with the same sections.
