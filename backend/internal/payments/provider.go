@@ -35,12 +35,22 @@ type PaidPayment struct {
 	PaidAt       time.Time
 }
 
-// Provider is one payment aggregator. Only the webhook side is needed for
-// P0; onboarding, dynamic QR, e-wallet and reports are added per the
-// system design (section 4) when an aggregator is chosen.
+// Credentials are one merchant's keys at the aggregator (a row of
+// payments.provider_account, decrypted). Nil for the sandbox provider.
+type Credentials struct {
+	AccountID   string
+	Environment string // sandbox or production
+	MerchantID  string
+	ServerKey   string
+}
+
+// Provider is one payment aggregator.
 type Provider interface {
 	Name() string
-	VerifyWebhook(h http.Header, body []byte) error
+	// NeedsAccount is true when webhooks and calls are per merchant
+	// account (Midtrans): the webhook URL then carries the account id.
+	NeedsAccount() bool
+	VerifyWebhook(c *Credentials, h http.Header, body []byte) error
 	ParseWebhook(body []byte) (WebhookEvent, error)
 }
 
@@ -54,12 +64,25 @@ type DynamicQRRequest struct {
 type DynamicQR struct {
 	ProviderRef string
 	QRString    string // EMV QRIS payload the app renders as a QR code
+	QRImageURL  string // PNG of the QR, when the provider gives no string
 }
 
 // DynamicQRProvider is implemented by providers that issue dynamic QRIS.
 type DynamicQRProvider interface {
-	CreateDynamicQR(ctx context.Context, r DynamicQRRequest) (DynamicQR, error)
+	CreateDynamicQR(ctx context.Context, c *Credentials, r DynamicQRRequest) (DynamicQR, error)
+	// CancelDynamicQR voids an unpaid QR. A payment that wins the race is
+	// still recorded (paid_late).
+	CancelDynamicQR(ctx context.Context, c *Credentials, externalID string) error
 }
+
+// KeyChecker is implemented by providers that can test a merchant's keys
+// before they are saved.
+type KeyChecker interface {
+	CheckKeys(ctx context.Context, c *Credentials) error
+}
+
+// ErrBadKeys means the aggregator rejected the merchant's keys.
+var ErrBadKeys = errors.New("provider rejected the keys")
 
 // Registry finds a provider by name.
 type Registry map[string]Provider

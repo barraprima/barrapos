@@ -372,13 +372,13 @@ These are the problems that will hit once real merchants are live. Most are not 
 
 ## 16. Open questions
 
-1. Which aggregator? Run the section 14 evaluation with 2–3 providers.
+1. ~~Which aggregator?~~ Decided 2026-12-19: Midtrans. Easy self-serve merchant onboarding. Each merchant has its own Midtrans account and connects it with its Server Key; settlement goes from Midtrans to the merchant. See SYSTEM_DESIGN section 4.1.
 2. Does the chosen aggregator issue one static QRIS per outlet, or only per sub-account?
 3. Are personal bank accounts acceptable for sole-proprietor merchants?
 4. Is there partner revenue share, and does it change pricing?
 5. Should a dedicated device bundle (phone plus standee) be offered from P1 to reduce "phone not at counter" issues?
 6. ~~WhatsApp Business API~~ Decided 2026-12-19: not used.
 7. Brand name: keep "BarraPOS" or choose a consumer-facing name?
-8. Does the aggregator support a static QRIS per outlet **with a payment webhook**? Static mode in Basic depends on it.
+8. Does the aggregator support a static QRIS per outlet **with a payment webhook**? Static mode in Basic depends on it. Midtrans: GoPay Static QRIS sends a notification per payment; the notification fields and one QR per outlet still need a sandbox test.
 9. Pro price point: Rp 149.000 against what pilot merchants pay for their current POS.
 10. Under one sub-merchant, can the aggregator issue a static QRIS **per outlet** that settles to the same bank account (FR-25, central mode)? If it cannot, the choice is one sub-account per outlet, or a per-business static QR (FR-26).

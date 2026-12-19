@@ -42,14 +42,14 @@ func (w *ProcessWebhookWorker) Work(ctx context.Context, job *river.Job[ProcessW
 
 	return db.InTx(ctx, w.pool, func(tx pgx.Tx) error {
 		var (
-			provider string
-			body     []byte
-			done     bool
+			provider, accountID string
+			body                []byte
+			done                bool
 		)
 		err := tx.QueryRow(ctx, `
-			select provider, body, processed_at is not null
+			select provider, coalesce(account_id, ''), body, processed_at is not null
 			from payments.webhook_event where id = $1 for update`, job.Args.EventID).
-			Scan(&provider, &body, &done)
+			Scan(&provider, &accountID, &body, &done)
 		if err != nil {
 			return fmt.Errorf("load event: %w", err)
 		}
@@ -67,7 +67,7 @@ func (w *ProcessWebhookWorker) Work(ctx context.Context, job *river.Job[ProcessW
 
 		switch ev.Kind {
 		case KindPaymentPaid:
-			if err := w.recordPaid(ctx, tx, provider, job.Args.EventID, ev.Payment); err != nil {
+			if err := w.recordPaid(ctx, tx, provider, accountID, job.Args.EventID, ev.Payment); err != nil {
 				return err
 			}
 		default:
@@ -79,18 +79,26 @@ func (w *ProcessWebhookWorker) Work(ctx context.Context, job *river.Job[ProcessW
 	})
 }
 
-func (w *ProcessWebhookWorker) recordPaid(ctx context.Context, tx pgx.Tx, provider, eventID string, pp *PaidPayment) error {
+func (w *ProcessWebhookWorker) recordPaid(ctx context.Context, tx pgx.Tx, provider, accountID, eventID string, pp *PaidPayment) error {
 	if pp.IntentID != "" {
-		return w.recordDynamic(ctx, tx, provider, eventID, pp)
+		return w.recordDynamic(ctx, tx, provider, accountID, eventID, pp)
 	}
 	var (
 		qrID, businessID, scope string
 		outletID                *string
 		announce                []string
 	)
+	// The QR is matched by its reference within the account. When the
+	// provider sends no reference and the account has exactly one static
+	// QR, that QR is the one paid.
 	err := tx.QueryRow(ctx, `
-		select id, business_id, scope, outlet_id, announce_outlet_ids
-		from payments.static_qr where provider = $1 and provider_qr_ref = $2`, provider, pp.QRRef).
+		with c as (
+			select id, business_id, scope, outlet_id, announce_outlet_ids, provider_qr_ref
+			from payments.static_qr
+			where provider = $1 and coalesce(account_id, '') = $2
+		)
+		select id, business_id, scope, outlet_id, announce_outlet_ids from c
+		where provider_qr_ref = $3 or ($3 = '' and (select count(*) from c) = 1)`, provider, accountID, pp.QRRef).
 		Scan(&qrID, &businessID, &scope, &outletID, &announce)
 	if db.IsNoRows(err) {
 		// Never dropped: stays in webhook_event with an error for ops.

@@ -25,6 +25,7 @@ import (
 	"github.com/barraprima/barrapos/backend/internal/platform/logx"
 	"github.com/barraprima/barrapos/backend/internal/platform/queue"
 	"github.com/barraprima/barrapos/backend/internal/platform/requestid"
+	"github.com/barraprima/barrapos/backend/internal/platform/secretbox"
 	"github.com/barraprima/barrapos/backend/internal/push"
 	"github.com/barraprima/barrapos/backend/internal/staff"
 	"github.com/barraprima/barrapos/backend/internal/tenant"
@@ -41,6 +42,7 @@ type App struct {
 	Ledger    *ledger.Service
 	Devices   *device.Service
 	Providers payments.Registry
+	Accounts  *payments.Accounts
 	StaticQRs *payments.StaticQRs
 	Ingress   *payments.Ingress
 	Intents   *payments.Intents
@@ -65,7 +67,19 @@ func Build(cfg config.Config, pool *pgxpool.Pool, runJobs bool, opts Options) (*
 	a.Identity = identity.NewService(pool, opts.OTPSender, a.Tenant, cfg.JWTSecret)
 	outlets := outletAdapter{a.Tenant}
 	a.Devices = device.NewService(pool, outlets, cfg.JWTSecret, cfg.AccessTTL)
-	a.Providers = payments.NewRegistry(payments.Sandbox{Secret: cfg.SandboxSecret})
+	key := cfg.SecretsKey
+	if key == nil {
+		key = secretbox.DevKey() // config refuses this outside dev
+	}
+	box, err := secretbox.New(key)
+	if err != nil {
+		return nil, err
+	}
+	a.Providers = payments.NewRegistry(
+		payments.Sandbox{Secret: cfg.SandboxSecret},
+		payments.Midtrans{BaseURL: cfg.MidtransBaseURL, HookBaseURL: cfg.HookBaseURL, Acquirer: cfg.MidtransAcquirer},
+	)
+	a.Accounts = payments.NewAccounts(pool, box, a.Providers, outlets)
 	a.StaticQRs = payments.NewStaticQRs(pool, outlets)
 
 	settings := push.Settings{AckTimeout: cfg.AckTimeout, MaxResends: cfg.MaxResends}
@@ -87,10 +101,12 @@ func Build(cfg config.Config, pool *pgxpool.Pool, runJobs bool, opts Options) (*
 	}
 	river.AddWorker(workers, payments.NewProcessWebhookWorker(pool, a.Providers, onPaid))
 	river.AddWorker(workers, payments.NewExpireIntentsWorker(pool))
+	river.AddWorker(workers, payments.NewCancelProviderQRWorker(pool, a.Providers, a.Accounts))
 	river.AddWorker(workers, push.NewAnnounceWorker(pool, getQueue, deviceAdapter{a.Devices}, waker, settings))
 	river.AddWorker(workers, push.NewCheckAckWorker(pool, getQueue, waker, settings))
 
-	q, err := queue.New(pool, workers, runJobs, 20, []*river.PeriodicJob{
+	var q *queue.Client
+	q, err = queue.New(pool, workers, runJobs, 20, []*river.PeriodicJob{
 		river.NewPeriodicJob(river.PeriodicInterval(time.Minute),
 			func() (river.JobArgs, *river.InsertOpts) { return payments.ExpireIntentsArgs{}, nil },
 			&river.PeriodicJobOpts{RunOnStart: true}),
@@ -99,8 +115,12 @@ func Build(cfg config.Config, pool *pgxpool.Pool, runJobs bool, opts Options) (*
 		return nil, err
 	}
 	a.Queue = q
-	a.Ingress = payments.NewIngress(pool, q, a.Providers)
-	a.Intents = payments.NewIntents(pool, a.Providers, "sandbox", a.Staff, cfg.IntentTTL)
+	a.Ingress = payments.NewIngress(pool, q, a.Providers, a.Accounts)
+	fallback := "" // production: no connected account, no dynamic QRIS
+	if cfg.Env != "prod" {
+		fallback = "sandbox"
+	}
+	a.Intents = payments.NewIntents(pool, a.Providers, a.Accounts, getQueue, fallback, a.Staff, cfg.IntentTTL)
 	a.Gateway = push.NewGateway(pool, deviceAdapter{a.Devices}, a.Devices, push.NewPGBroker(pool))
 	return a, nil
 }
@@ -142,6 +162,7 @@ func (a *App) RegisterAPI(e *echo.Echo) {
 	a.Identity.RegisterBusiness(biz, a.Tenant)
 	a.Devices.RegisterBusiness(biz)
 	a.StaticQRs.RegisterBusiness(biz)
+	a.Accounts.RegisterBusiness(biz)
 	a.Staff.RegisterBusiness(biz)
 	a.Ledger.RegisterBusiness(biz)
 

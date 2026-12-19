@@ -31,6 +31,7 @@ type OutletLookup interface {
 type StaticQR struct {
 	ID                string    `json:"id"`
 	BusinessID        string    `json:"business_id"`
+	AccountID         string    `json:"account_id,omitempty"`
 	Provider          string    `json:"provider"`
 	ProviderQRRef     string    `json:"provider_qr_ref"`
 	Scope             string    `json:"scope"`
@@ -49,6 +50,11 @@ func NewStaticQRs(pool *pgxpool.Pool, outlets OutletLookup) *StaticQRs {
 }
 
 type NewStaticQR struct {
+	// AccountID is the merchant's aggregator account (Midtrans). The
+	// provider then comes from the account, and provider_qr_ref is the
+	// QR's identifier at the aggregator (Midtrans: the static QRIS
+	// identifier set in its dashboard).
+	AccountID         string   `json:"account_id"`
 	Provider          string   `json:"provider"`
 	ProviderQRRef     string   `json:"provider_qr_ref"`
 	Scope             string   `json:"scope"`
@@ -61,10 +67,22 @@ type NewStaticQR struct {
 //   - scope business: no outlet; announced on the listed outlets, which
 //     must be central-settlement outlets of the same business.
 func (s *StaticQRs) Create(ctx context.Context, businessID string, in NewStaticQR) (StaticQR, error) {
-	if in.Provider == "" || in.ProviderQRRef == "" {
-		return StaticQR{}, httpx.BadRequest("provider and provider_qr_ref are required")
+	if in.AccountID != "" {
+		var provider, accountOutlet string
+		err := s.pool.QueryRow(ctx, `select provider, coalesce(outlet_id, '') from payments.provider_account
+			where id = $1 and business_id = $2 and disabled_at is null`, in.AccountID, businessID).Scan(&provider, &accountOutlet)
+		if err != nil {
+			return StaticQR{}, httpx.BadRequest("account_id must be a connected payment account of this business")
+		}
+		if accountOutlet != "" && (in.Scope != "outlet" || in.OutletID != accountOutlet) {
+			return StaticQR{}, httpx.BadRequest("an outlet's own payment account only takes QRs for that outlet")
+		}
+		in.Provider = provider
 	}
-	q := StaticQR{ID: ids.New("sqr"), BusinessID: businessID, Provider: in.Provider, ProviderQRRef: in.ProviderQRRef, Scope: in.Scope}
+	if in.Provider == "" || in.ProviderQRRef == "" {
+		return StaticQR{}, httpx.BadRequest("provider (or account_id) and provider_qr_ref are required")
+	}
+	q := StaticQR{ID: ids.New("sqr"), BusinessID: businessID, AccountID: in.AccountID, Provider: in.Provider, ProviderQRRef: in.ProviderQRRef, Scope: in.Scope}
 	switch in.Scope {
 	case "outlet":
 		o, err := s.outlets.LookupPaymentOutlet(ctx, in.OutletID)
@@ -95,9 +113,9 @@ func (s *StaticQRs) Create(ctx context.Context, businessID string, in NewStaticQ
 	}
 
 	err := s.pool.QueryRow(ctx, `
-		insert into payments.static_qr (id, business_id, provider, provider_qr_ref, scope, outlet_id, announce_outlet_ids)
-		values ($1, $2, $3, $4, $5, nullif($6, ''), $7) returning created_at`,
-		q.ID, q.BusinessID, q.Provider, q.ProviderQRRef, q.Scope, q.OutletID, q.AnnounceOutletIDs).Scan(&q.CreatedAt)
+		insert into payments.static_qr (id, business_id, provider, provider_qr_ref, scope, outlet_id, announce_outlet_ids, account_id)
+		values ($1, $2, $3, $4, $5, nullif($6, ''), $7, nullif($8, '')) returning created_at`,
+		q.ID, q.BusinessID, q.Provider, q.ProviderQRRef, q.Scope, q.OutletID, q.AnnounceOutletIDs, q.AccountID).Scan(&q.CreatedAt)
 	var pgErr *pgconn.PgError
 	if errors.As(err, &pgErr) && pgErr.Code == "23505" {
 		return StaticQR{}, httpx.NewError(http.StatusConflict, "conflict", "this provider QR reference is already registered")

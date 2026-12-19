@@ -26,7 +26,9 @@ const SandboxSignatureHeader = "X-Sandbox-Signature"
 
 func (Sandbox) Name() string { return "sandbox" }
 
-func (s Sandbox) VerifyWebhook(h http.Header, body []byte) error {
+func (Sandbox) NeedsAccount() bool { return false }
+
+func (s Sandbox) VerifyWebhook(_ *Credentials, h http.Header, body []byte) error {
 	if s.Secret == "" {
 		return ErrBadSignature
 	}
@@ -78,9 +80,11 @@ func (Sandbox) ParseWebhook(body []byte) (WebhookEvent, error) {
 
 // CreateDynamicQR returns a fake payload. It is not a valid QRIS string;
 // the sandbox only pays through dev-webhook with external_id.
-func (Sandbox) CreateDynamicQR(_ context.Context, r DynamicQRRequest) (DynamicQR, error) {
+func (Sandbox) CreateDynamicQR(_ context.Context, _ *Credentials, r DynamicQRRequest) (DynamicQR, error) {
 	return DynamicQR{
 		ProviderRef: "sbx_" + r.ExternalID,
 		QRString:    fmt.Sprintf("SANDBOX-QRIS|%s|%d", r.ExternalID, r.Amount),
 	}, nil
 }
+
+func (Sandbox) CancelDynamicQR(context.Context, *Credentials, string) error { return nil }

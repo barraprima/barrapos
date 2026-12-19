@@ -208,6 +208,17 @@ type Provider interface {
 - **Static QR resolution:** a static payment carries the provider's QR or sub-account reference, not our ID. Table `static_qr(provider, provider_qr_ref) → outlet_id` resolves the outlet. An unknown reference is stored and raised in ops, never dropped.
 - Adapters must map provider statuses onto our small set: `pending`, `paid`, `expired`, `failed`, `refunded`.
 
+### 4.1 Midtrans (chosen 2026-12-19)
+
+Midtrans has no documented sub-merchant API. Each merchant therefore opens **its own Midtrans account** (self-serve KYC at Midtrans) and connects it to BarraPOS. Money settles from Midtrans to the merchant; BarraPOS never holds funds (G5).
+
+- **Connect:** the owner pastes the Server Key in the portal (`POST /payment-accounts`). BarraPOS checks the key against Midtrans, stores it encrypted (AES-256-GCM, `BARRAPOS_SECRETS_KEY`), and shows the notification URL `{hooks}/hooks/midtrans/{account_id}/payment` to paste into the Midtrans dashboard (Settings > Payment Notification URL).
+- **Account scope:** a business account (no outlet) serves central outlets. An own-account outlet connects its own Midtrans account. One active account per business or outlet.
+- **Webhook:** verified with `signature_key = SHA512(order_id + status_code + gross_amount + ServerKey)`, using the key of the account in the URL. Midtrans has no event id, so the dedupe key is `transaction_id:transaction_status`. Paid = `settlement`. Midtrans times are WIB without zone.
+- **Dynamic QRIS:** `POST /v2/charge`, `payment_type=qris`, `order_id` = our `payment_intent.id`, `custom_expiry` = intent TTL. The documented response has no QR string, only a PNG URL (`generate-qr-code` action); the app shows `qr_string` when present, else `qr_image_url`. Charges carry `X-Append-Notification` with our URL. Cancel calls `POST /v2/{order_id}/cancel` from a job.
+- **Static QRIS:** Midtrans offers **GoPay Static QRIS**, made in the Midtrans dashboard (GoPay must be active; about 1 working day). There is no order; Midtrans sends a settlement notification per payment. The QR is matched by `merchant_cross_reference_id` within the account; if absent and the account has exactly one static QR, that QR is used.
+- **To verify in the Midtrans sandbox** (not documented): the fields of a static QRIS notification, whether the charge response includes `qr_string`, `custom_expiry` support for QRIS, and multiple static QRs per account (one per outlet, central mode).
+
 ---
 
 ## 5. Key flows
@@ -586,6 +597,7 @@ barrapos/
 11. ~~Own-account outlet visibility~~ Decided 2026-12-19: owner sees sales per outlet; setting per outlet, default on.
 12. ~~Static QRIS scope~~ Decided 2026-12-19: per outlet or per business, chosen per QR.
 13. ~~Mobile framework~~ Decided 2026-12-19: Flutter for the screens, native Kotlin module for the foreground service, WebSocket, audio and Bluetooth printing. Hot fixes without a store release would need Shorebird (evaluate later).
+14. ~~Aggregator~~ Decided 2026-12-19: Midtrans, one Midtrans account per merchant (section 4.1).
 
 ---
 

@@ -15,7 +15,7 @@ One Go binary, run as separate processes (roles). Design: [docs/SYSTEM_DESIGN.md
 
 Static QRIS, end to end:
 
-1. Aggregator webhook to `POST /hooks/{provider}/payment` (sandbox provider for now).
+1. Aggregator webhook to `POST /hooks/midtrans/{account_id}/payment` (Midtrans, per merchant account) or `POST /hooks/sandbox/payment` (test provider).
 2. Event stored once per provider event ID, job queued in the same transaction.
 3. Worker resolves the static QR (outlet scope or business scope), stores the payment once per provider transaction, publishes `PaymentConfirmed`.
 4. Push creates one delivery per cashier device of the announce outlets, notifies the gateway, and re-sends until the device ACKs, then marks it failed.
@@ -60,11 +60,13 @@ make test        # unit, architecture rules, end-to-end pipeline against Postgre
 
 | Method | Path | Auth |
 |---|---|---|
-| POST | `/hooks/{provider}/payment` | Provider signature |
+| POST | `/hooks/midtrans/{account_id}/payment` | Midtrans `signature_key` with that account's Server Key |
+| POST | `/hooks/sandbox/payment` | `X-Sandbox-Signature` (dev and tests) |
 | POST | `/v1/auth/otp`, `/v1/auth/verify`, `/v1/auth/logout` | none / session |
 | GET | `/v1/portal/me` | Session (cookie `bp_session` or Bearer) |
 | POST | `/v1/portal/businesses` | Session; creator becomes owner |
 | GET | `/v1/portal/businesses/{id}` and `/outlets`, `/groups`, `/members`, `/devices`, `/staff`, `/shifts`, `/transactions`, `/summary` | Session + role scope |
+| GET, POST, DELETE | `/v1/portal/businesses/{id}/payment-accounts` | Session, owner or admin. Connect a Midtrans account (Server Key checked, stored encrypted); returns the notification URL to set in Midtrans |
 | POST | `/v1/portal/businesses/{id}/outlets`, `/groups`, `/members`, `/static-qrs`, `/staff`, `/outlets/{id}/pairing-codes`, `/devices/{id}/revoke` | Session + role scope |
 | PUT | `/v1/portal/businesses/{id}/outlets/{id}/group` | Owner or admin |
 | POST | `/v1/app/pair`, `/v1/app/token` | Pairing code / refresh token |

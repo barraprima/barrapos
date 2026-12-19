@@ -31,31 +31,38 @@ type ShiftLookup interface {
 }
 
 type Intent struct {
-	ID        string     `json:"id"`
-	OutletID  string     `json:"outlet_id"`
-	Amount    int64      `json:"amount"`
-	Note      string     `json:"note,omitempty"`
-	QRString  string     `json:"qr_string"`
-	Status    string     `json:"status"`
-	ExpiresAt time.Time  `json:"expires_at"`
-	PaidAt    *time.Time `json:"paid_at,omitempty"`
-	PaymentID string     `json:"payment_id,omitempty"`
-	CreatedAt time.Time  `json:"created_at"`
+	ID       string `json:"id"`
+	OutletID string `json:"outlet_id"`
+	Amount   int64  `json:"amount"`
+	Note     string `json:"note,omitempty"`
+	QRString string `json:"qr_string"`
+	// QRImageURL is a PNG of the QR, set when the provider gives no
+	// string (the app then shows the image).
+	QRImageURL string     `json:"qr_image_url,omitempty"`
+	Status     string     `json:"status"`
+	ExpiresAt  time.Time  `json:"expires_at"`
+	PaidAt     *time.Time `json:"paid_at,omitempty"`
+	PaymentID  string     `json:"payment_id,omitempty"`
+	CreatedAt  time.Time  `json:"created_at"`
 }
 
 type Intents struct {
 	pool      *pgxpool.Pool
 	providers Registry
-	provider  string // aggregator used for new intents (per business later)
-	shifts    ShiftLookup
-	ttl       time.Duration
+	accounts  *Accounts
+	queue     func() *queue.Client
+	// fallback is used when the outlet has no connected account: the
+	// sandbox in dev, empty in production (dynamic QRIS unavailable).
+	fallback string
+	shifts   ShiftLookup
+	ttl      time.Duration
 }
 
-func NewIntents(pool *pgxpool.Pool, providers Registry, provider string, shifts ShiftLookup, ttl time.Duration) *Intents {
+func NewIntents(pool *pgxpool.Pool, providers Registry, accounts *Accounts, q func() *queue.Client, fallback string, shifts ShiftLookup, ttl time.Duration) *Intents {
 	if ttl <= 0 {
 		ttl = DefaultIntentTTL
 	}
-	return &Intents{pool: pool, providers: providers, provider: provider, shifts: shifts, ttl: ttl}
+	return &Intents{pool: pool, providers: providers, accounts: accounts, queue: q, fallback: fallback, shifts: shifts, ttl: ttl}
 }
 
 type NewIntent struct {
@@ -91,24 +98,34 @@ func (s *Intents) Create(ctx context.Context, in NewIntent) (Intent, error) {
 	if err != nil {
 		return Intent{}, err
 	}
-	p, ok := s.providers[s.provider].(DynamicQRProvider)
+	provider, creds, found, err := s.accounts.ForOutlet(ctx, dev.BusinessID, dev.OutletID)
+	if err != nil {
+		return Intent{}, err
+	}
+	accountID := ""
+	if found {
+		accountID = creds.AccountID
+	} else {
+		provider = s.fallback
+	}
+	p, ok := s.providers[provider].(DynamicQRProvider)
 	if !ok {
 		return Intent{}, errNoDynamic
 	}
 	it := Intent{ID: ids.New("pin"), OutletID: dev.OutletID, Amount: in.Amount, Note: in.Note, Status: "pending",
 		ExpiresAt: time.Now().Add(s.ttl).UTC()}
-	qr, err := p.CreateDynamicQR(ctx, DynamicQRRequest{ExternalID: it.ID, Amount: it.Amount, ExpiresAt: it.ExpiresAt})
+	qr, err := p.CreateDynamicQR(ctx, creds, DynamicQRRequest{ExternalID: it.ID, Amount: it.Amount, ExpiresAt: it.ExpiresAt})
 	if err != nil {
-		logx.Ctx(ctx).Error().Err(err).Msg("provider failed to create dynamic QR")
+		logx.Ctx(ctx).Error().Err(err).Str("provider", provider).Msg("provider failed to create dynamic QR")
 		return Intent{}, errNoDynamic
 	}
-	it.QRString = qr.QRString
+	it.QRString, it.QRImageURL = qr.QRString, qr.QRImageURL
 	err = s.pool.QueryRow(ctx, `
 		insert into payments.payment_intent (id, business_id, outlet_id, device_id, member_id, shift_id, provider, provider_ref,
-			amount, note, qr_string, expires_at, client_request_id)
-		values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13) returning created_at`,
-		it.ID, dev.BusinessID, dev.OutletID, dev.ID, cashier.MemberID, shiftID, s.provider, qr.ProviderRef,
-		it.Amount, it.Note, it.QRString, it.ExpiresAt, in.ClientRequestID).Scan(&it.CreatedAt)
+			amount, note, qr_string, qr_image_url, expires_at, client_request_id, account_id)
+		values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, nullif($15, '')) returning created_at`,
+		it.ID, dev.BusinessID, dev.OutletID, dev.ID, cashier.MemberID, shiftID, provider, qr.ProviderRef,
+		it.Amount, it.Note, it.QRString, it.QRImageURL, it.ExpiresAt, in.ClientRequestID, accountID).Scan(&it.CreatedAt)
 	var pgErr *pgconn.PgError
 	if errors.As(err, &pgErr) && pgErr.Code == "23505" {
 		return s.byClientRequest(ctx, dev.ID, in.ClientRequestID)
@@ -132,7 +149,17 @@ func (s *Intents) Cancel(ctx context.Context, id string) (Intent, error) {
 	if !ok {
 		return Intent{}, httpx.ErrUnauthorized
 	}
-	tag, err := s.pool.Exec(ctx, `update payments.payment_intent set status = 'cancelled' where id = $1 and device_id = $2 and status = 'pending'`, id, dev.ID)
+	var tag pgconn.CommandTag
+	err := db.InTx(ctx, s.pool, func(tx pgx.Tx) error {
+		var err error
+		tag, err = tx.Exec(ctx, `update payments.payment_intent set status = 'cancelled' where id = $1 and device_id = $2 and status = 'pending'`, id, dev.ID)
+		if err != nil || tag.RowsAffected() == 0 {
+			return err
+		}
+		// Void the QR at the provider too, so it can no longer be paid.
+		_, err = s.queue().InsertTx(ctx, tx, CancelProviderQRArgs{IntentID: id, Meta: queue.MetaFrom(ctx)}, &river.InsertOpts{MaxAttempts: 5})
+		return err
+	})
 	if err != nil {
 		return Intent{}, err
 	}
@@ -143,12 +170,12 @@ func (s *Intents) Cancel(ctx context.Context, id string) (Intent, error) {
 	return it, err
 }
 
-const intentCols = `id, outlet_id, amount, note, qr_string, status, expires_at, paid_at, coalesce(payment_id, ''), created_at`
+const intentCols = `id, outlet_id, amount, note, qr_string, qr_image_url, status, expires_at, paid_at, coalesce(payment_id, ''), created_at`
 
 func (s *Intents) one(ctx context.Context, where string, args ...any) (Intent, error) {
 	var it Intent
 	err := s.pool.QueryRow(ctx, `select `+intentCols+` from payments.payment_intent `+where, args...).
-		Scan(&it.ID, &it.OutletID, &it.Amount, &it.Note, &it.QRString, &it.Status, &it.ExpiresAt, &it.PaidAt, &it.PaymentID, &it.CreatedAt)
+		Scan(&it.ID, &it.OutletID, &it.Amount, &it.Note, &it.QRString, &it.QRImageURL, &it.Status, &it.ExpiresAt, &it.PaidAt, &it.PaymentID, &it.CreatedAt)
 	if db.IsNoRows(err) {
 		return it, httpx.ErrNotFound
 	}
@@ -191,14 +218,14 @@ func (s *Intents) RegisterDevice(g *echo.Group) {
 }
 
 // recordDynamic handles a paid webhook that refers to one of our intents.
-func (w *ProcessWebhookWorker) recordDynamic(ctx context.Context, tx pgx.Tx, provider, eventID string, pp *PaidPayment) error {
+func (w *ProcessWebhookWorker) recordDynamic(ctx context.Context, tx pgx.Tx, provider, accountID, eventID string, pp *PaidPayment) error {
 	var (
 		businessID, outletID, deviceID, memberID, shiftID, note, status string
 		amount                                                          int64
 	)
 	err := tx.QueryRow(ctx, `
 		select business_id, outlet_id, device_id, member_id, shift_id, note, status, amount
-		from payments.payment_intent where id = $1 and provider = $2 for update`, pp.IntentID, provider).
+		from payments.payment_intent where id = $1 and provider = $2 and coalesce(account_id, '') = $3 for update`, pp.IntentID, provider, accountID).
 		Scan(&businessID, &outletID, &deviceID, &memberID, &shiftID, &note, &status, &amount)
 	if db.IsNoRows(err) {
 		logx.Ctx(ctx).Error().Str("intent_id", pp.IntentID).Msg("payment for unknown intent")
@@ -255,4 +282,48 @@ func (w *ExpireIntentsWorker) Work(ctx context.Context, job *river.Job[ExpireInt
 		logx.Ctx(ctx).Info().Int64("expired", tag.RowsAffected()).Msg("payment intents expired")
 	}
 	return err
+}
+
+// CancelProviderQRArgs voids a cancelled intent's QR at the provider.
+type CancelProviderQRArgs struct {
+	IntentID string `json:"intent_id"`
+	queue.Meta
+}
+
+func (CancelProviderQRArgs) Kind() string { return "payments.cancel_provider_qr" }
+
+type CancelProviderQRWorker struct {
+	river.WorkerDefaults[CancelProviderQRArgs]
+	pool      *pgxpool.Pool
+	providers Registry
+	accounts  *Accounts
+}
+
+func NewCancelProviderQRWorker(pool *pgxpool.Pool, providers Registry, accounts *Accounts) *CancelProviderQRWorker {
+	return &CancelProviderQRWorker{pool: pool, providers: providers, accounts: accounts}
+}
+
+func (w *CancelProviderQRWorker) Work(ctx context.Context, job *river.Job[CancelProviderQRArgs]) error {
+	ctx = queue.JobContext(ctx, job.Args.Meta, job.ID, job.Kind)
+	var provider, accountID string
+	err := w.pool.QueryRow(ctx, `select provider, coalesce(account_id, '') from payments.payment_intent where id = $1`, job.Args.IntentID).
+		Scan(&provider, &accountID)
+	if err != nil {
+		return err
+	}
+	p, ok := w.providers[provider].(DynamicQRProvider)
+	if !ok {
+		return nil
+	}
+	var creds *Credentials
+	if accountID != "" {
+		if creds, _, err = w.accounts.Credentials(ctx, provider, accountID); err != nil {
+			return err
+		}
+	}
+	if err := p.CancelDynamicQR(ctx, creds, job.Args.IntentID); err != nil {
+		logx.Ctx(ctx).Warn().Err(err).Str("intent_id", job.Args.IntentID).Msg("provider cancel failed; will retry")
+		return err
+	}
+	return nil
 }

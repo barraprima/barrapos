@@ -45,7 +45,7 @@ type env struct {
 	push    *httptest.Server
 }
 
-func setup(t *testing.T) *env {
+func setup(t *testing.T, opts ...func(*config.Config)) *env {
 	url := os.Getenv("BARRAPOS_TEST_DATABASE_URL")
 	if url == "" {
 		t.Skip("BARRAPOS_TEST_DATABASE_URL not set")
@@ -80,6 +80,9 @@ func setup(t *testing.T) *env {
 		Env: "dev", DatabaseURL: url, JWTSecret: "test-jwt-secret-test-jwt-secret-00",
 		AccessTTL: time.Minute, AdminToken: adminToken, SandboxSecret: secret,
 		AckTimeout: 700 * time.Millisecond, MaxResends: 1, IntentTTL: 2 * time.Second,
+	}
+	for _, o := range opts {
+		o(&cfg)
 	}
 	otp := &captureOTP{codes: map[string]string{}}
 	a, err := app.Build(cfg, pool, true, app.Options{OTPSender: otp})
