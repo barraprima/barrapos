@@ -7,7 +7,7 @@ import { api, type Entry, type Staff } from "@/lib/api";
 import { dayLabel, hm, issuerLabel, methodLabel, rupiah, today } from "@/lib/format";
 import { useGuard } from "@/lib/session";
 
-export default function TransaksiPage() {
+export default function TransactionsPage() {
   const s = useGuard();
   const [from, setFrom] = useState(today(-6));
   const [to, setTo] = useState(today());

@@ -6,15 +6,15 @@ import { Spinner, Tabs, TopBar } from "@/components/ui";
 import { isAdmin, useGuard } from "@/lib/session";
 
 const items = [
-  { href: "/kelola/tim/", title: "Tim", sub: "Kasir dan manajer: email, password, peran, outlet", admin: false },
-  { href: "/kelola/qris/", title: "QRIS", sub: "Status QRIS dan QRIS stiker per outlet", admin: false },
-  { href: "/kelola/menu/", title: "Menu (Pro)", sub: "Item, harga per outlet, varian, tambahan, stok", admin: false },
-  { href: "/kelola/outlet/", title: "Outlet", sub: "Pro, service charge, PB1, alamat struk", admin: false },
-  { href: "/kelola/perangkat/", title: "HP outlet", sub: "HP yang mengumumkan pembayaran", admin: false },
-  { href: "/kelola/shift/", title: "Shift & selisih kas", sub: "Riwayat buka dan tutup shift", admin: false },
+  { href: "/manage/team/", title: "Tim", sub: "Kasir dan manajer: email, password, peran, outlet", admin: false },
+  { href: "/manage/qris/", title: "QRIS", sub: "Status QRIS dan QRIS stiker per outlet", admin: false },
+  { href: "/manage/menu/", title: "Menu (Pro)", sub: "Item, harga per outlet, varian, tambahan, stok", admin: false },
+  { href: "/manage/outlet/", title: "Outlet", sub: "Pro, service charge, PB1, alamat struk", admin: false },
+  { href: "/manage/devices/", title: "HP outlet", sub: "HP yang mengumumkan pembayaran", admin: false },
+  { href: "/manage/shifts/", title: "Shift & selisih kas", sub: "Riwayat buka dan tutup shift", admin: false },
 ];
 
-export default function KelolaPage() {
+export default function ManagePage() {
   const s = useGuard();
   if (s.loading || !s.business) return <Spinner />;
   return (

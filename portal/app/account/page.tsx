@@ -8,7 +8,7 @@ import { api, friendly } from "@/lib/api";
 import { roleLabel } from "@/lib/format";
 import { useGuard } from "@/lib/session";
 
-export default function AkunPage() {
+export default function AccountPage() {
   const s = useGuard();
   const router = useRouter();
   const [cur, setCur] = useState("");
@@ -70,7 +70,7 @@ export default function AkunPage() {
           className="btn block danger"
           onClick={async () => {
             await s.logout();
-            router.replace("/masuk/");
+            router.replace("/login/");
           }}
         >
           Keluar

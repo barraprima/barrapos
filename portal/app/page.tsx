@@ -11,7 +11,7 @@ import { useGuard } from "@/lib/session";
 const SILENT_AFTER_MS = 10 * 60 * 1000;
 
 /** Ringkasan: today's sales, QRIS vs cash, per hour, per outlet. */
-export default function Ringkasan() {
+export default function SummaryPage() {
   const s = useGuard();
   const [day, setDay] = useState(today());
   const [rows, setRows] = useState<SummaryRow[] | null>(null);
@@ -73,7 +73,7 @@ export default function Ringkasan() {
       />
       <main className="page">
         {silent.length > 0 && day === today() && (
-          <Link href="/kelola/perangkat/" className="alert bad" style={{ display: "block" }}>
+          <Link href="/manage/devices/" className="alert bad" style={{ display: "block" }}>
             <b>
               {silent.length === 1
                 ? `HP ${outletName(silent[0].outlet_id)} senyap`
@@ -162,7 +162,7 @@ export default function Ringkasan() {
         </div>
         {total === 0 && (
           <p className="muted" style={{ textAlign: "center" }}>
-            Belum ada transaksi di tanggal ini. Siapkan kasir dan pembayaran di <Link href="/kelola/">Kelola</Link>.
+            Belum ada transaksi di tanggal ini. Siapkan kasir dan pembayaran di <Link href="/manage/">Kelola</Link>.
           </p>
         )}
       </main>

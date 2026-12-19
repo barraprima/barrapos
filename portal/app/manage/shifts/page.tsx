@@ -7,7 +7,7 @@ import { api, type Shift } from "@/lib/api";
 import { rupiah, shortDate, hm } from "@/lib/format";
 import { useGuard } from "@/lib/session";
 
-export default function ShiftPage() {
+export default function ShiftsPage() {
   const s = useGuard();
   const [shifts, setShifts] = useState<Shift[] | null>(null);
   useEffect(() => {

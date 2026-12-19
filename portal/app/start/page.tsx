@@ -8,7 +8,7 @@ import { api, friendly, type Business } from "@/lib/api";
 import { useGuard } from "@/lib/session";
 
 /** First run: create the business and its first outlet. */
-export default function MulaiPage() {
+export default function StartPage() {
   const s = useGuard(false);
   const router = useRouter();
   const [biz, setBiz] = useState("");
@@ -29,7 +29,7 @@ export default function MulaiPage() {
       await api("POST", `/v1/portal/businesses/${b.id}/outlets`, { name: outlet, time_zone: tz });
       await s.switchBusiness(b.id);
       await s.reload();
-      router.replace("/kelola/");
+      router.replace("/manage/");
     }, friendly);
   };
 

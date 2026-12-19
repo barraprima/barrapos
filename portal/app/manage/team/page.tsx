@@ -16,7 +16,7 @@ const ROLE_HELP: Record<string, string> = {
 };
 
 /** Tim: everyone with access, one account per person, role decides where they go. */
-export default function TimPage() {
+export default function TeamPage() {
   const s = useGuard();
   const [members, setMembers] = useState<Membership[] | null>(null);
   const [form, setForm] = useState<Form | null>(null);

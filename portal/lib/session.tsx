@@ -109,8 +109,8 @@ export function useGuard(needBusiness = true) {
   const router = useRouter();
   useEffect(() => {
     if (s.loading) return;
-    if (!s.me || s.posOnly) router.replace("/masuk/");
-    else if (needBusiness && !s.business) router.replace("/mulai/");
+    if (!s.me || s.posOnly) router.replace("/login/");
+    else if (needBusiness && !s.business) router.replace("/start/");
   }, [s.loading, s.me, s.posOnly, s.business, needBusiness, router]);
   return s;
 }

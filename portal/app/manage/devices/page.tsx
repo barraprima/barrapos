@@ -21,7 +21,7 @@ function problems(h?: Record<string, unknown>): string[] {
   return p;
 }
 
-export default function PerangkatPage() {
+export default function DevicesPage() {
   const s = useGuard();
   const [devices, setDevices] = useState<Device[] | null>(null);
   const [code, setCode] = useState<{ outlet: string; code: string } | null>(null);

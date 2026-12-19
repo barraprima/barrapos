@@ -7,7 +7,7 @@ import { useAction } from "@/components/ui";
 import { api, friendly, token } from "@/lib/api";
 import { useSession } from "@/lib/session";
 
-export default function MasukPage() {
+export default function LoginPage() {
   const s = useSession();
   const router = useRouter();
   const [mode, setMode] = useState<"login" | "signup">("login");
@@ -17,7 +17,7 @@ export default function MasukPage() {
   const { busy, error, run } = useAction();
 
   useEffect(() => {
-    if (!s.loading && s.me && !s.posOnly) router.replace(s.business ? "/" : "/mulai/");
+    if (!s.loading && s.me && !s.posOnly) router.replace(s.business ? "/" : "/start/");
   }, [s.loading, s.me, s.posOnly, s.business, router]);
 
   if (s.posOnly) {
