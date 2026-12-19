@@ -16,12 +16,13 @@ import (
 )
 
 // PettyCategories are the reasons cash moves in or out of the drawer.
-var PettyCategories = map[string]string{
-	"bahan":       "Belanja bahan",
-	"operasional": "Operasional",
-	"setor":       "Setor ke pemilik",
-	"modal":       "Tambah modal",
-	"lainnya":     "Lainnya",
+// The app shows them in Indonesian.
+var PettyCategories = map[string]bool{
+	"supplies":    true, // buying ingredients or supplies
+	"operations":  true, // gas, parking, small running costs
+	"owner_drop":  true, // cash taken to the owner
+	"float_topup": true, // change added to the drawer
+	"other":       true,
 }
 
 // CashMove is petty cash: money in or out of the drawer that is not a
@@ -63,7 +64,7 @@ func (s *Service) RecordCashMove(ctx context.Context, in NewCashMove) (CashMove,
 		return CashMove{}, httpx.BadRequest("amount must be between 1 and 100.000.000")
 	}
 	if _, ok := PettyCategories[in.Category]; !ok {
-		return CashMove{}, httpx.BadRequest("category must be bahan, operasional, setor, modal or lainnya")
+		return CashMove{}, httpx.BadRequest("category must be supplies, operations, owner_drop, float_topup or other")
 	}
 	in.Note = strings.TrimSpace(in.Note)
 	if len(in.Note) > 200 || in.ClientRequestID == "" || len(in.ClientRequestID) > 64 {

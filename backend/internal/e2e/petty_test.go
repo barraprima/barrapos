@@ -16,7 +16,7 @@ func TestPettyCash(t *testing.T) {
 	tebet := e.call(http.MethodPost, base+"/outlets", owner, map[string]string{"name": "Tebet"}, http.StatusCreated)["id"].(string)
 	dev, staffTok, _ := e.cashierLogin(owner, base, "Rina", tebet)
 
-	move := map[string]any{"direction": "out", "amount": 35000, "category": "bahan", "note": "Es batu", "client_request_id": "p1"}
+	move := map[string]any{"direction": "out", "amount": 35000, "category": "supplies", "note": "Es batu", "client_request_id": "p1"}
 	e.app(http.MethodPost, "/petty-cash", dev, staffTok, move, http.StatusConflict) // no open shift
 	e.app(http.MethodPost, "/shifts/open", dev, staffTok, map[string]any{"opening_cash": 200000}, http.StatusCreated)
 
@@ -25,7 +25,7 @@ func TestPettyCash(t *testing.T) {
 	if again["id"] != m["id"] {
 		t.Fatal("retry recorded a second move")
 	}
-	e.app(http.MethodPost, "/petty-cash", dev, staffTok, map[string]any{"direction": "in", "amount": 50000, "category": "modal", "client_request_id": "p2"}, http.StatusCreated)
+	e.app(http.MethodPost, "/petty-cash", dev, staffTok, map[string]any{"direction": "in", "amount": 50000, "category": "float_topup", "client_request_id": "p2"}, http.StatusCreated)
 	e.app(http.MethodPost, "/petty-cash", dev, staffTok, map[string]any{"direction": "out", "amount": 1, "category": "judi", "client_request_id": "p3"}, http.StatusBadRequest)
 	e.app(http.MethodPost, "/cash-sales", dev, staffTok, map[string]any{"amount": 20000, "client_request_id": "s1"}, http.StatusCreated)
 
