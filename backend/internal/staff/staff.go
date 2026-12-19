@@ -78,9 +78,9 @@ func (s *Service) Authenticate(ctx context.Context, token string) (access.Cashie
 	sum := sha256.Sum256([]byte(token))
 	var c access.Cashier
 	err := s.pool.QueryRow(ctx, `
-		select s.id, s.member_id, m.name from staff.session s join staff.member m on m.id = s.member_id
+		select s.id, s.member_id, m.name, s.role from staff.session s join staff.member m on m.id = s.member_id
 		where s.token_hash = $1 and s.device_id = $2 and s.ended_at is null and m.active`, sum[:], dev.ID).
-		Scan(&c.SessionID, &c.MemberID, &c.Name)
+		Scan(&c.SessionID, &c.MemberID, &c.Name, &c.Role)
 	if err != nil {
 		return access.Cashier{}, access.ErrNoCashier
 	}

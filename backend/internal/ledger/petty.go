@@ -162,3 +162,70 @@ func (s *Service) PettyCash(ctx context.Context, outletID string, from, to time.
 	}
 	return pgx.CollectRows(rows, scanCashMove)
 }
+
+// OutletDay is the app's Ringkasan: today at this outlet, for owners and
+// managers signed in on the POS.
+type OutletDay struct {
+	BusinessDay string       `json:"business_day"`
+	Methods     []SummaryRow `json:"methods"`
+	Gross       int64        `json:"gross"`
+	Count       int          `json:"count"`
+	PettyIn     int64        `json:"petty_in"`
+	PettyOut    int64        `json:"petty_out"`
+	Days        []DayTotal   `json:"days"` // last 7 business days, oldest first
+}
+
+type DayTotal struct {
+	BusinessDay string `json:"business_day"`
+	Gross       int64  `json:"gross"`
+	Count       int    `json:"count"`
+}
+
+var errManagersOnly = httpx.NewError(http.StatusForbidden, "managers_only", "only owners and managers see the summary")
+
+func (s *Service) OutletToday(ctx context.Context) (OutletDay, error) {
+	dev, ok := access.DeviceFrom(ctx)
+	if !ok {
+		return OutletDay{}, httpx.ErrUnauthorized
+	}
+	c, ok := access.CashierFrom(ctx)
+	if !ok {
+		return OutletDay{}, access.ErrNoCashier
+	}
+	if !c.Manages() {
+		return OutletDay{}, errManagersOnly
+	}
+	day, err := s.dayOf(ctx, dev.BusinessID, dev.OutletID, s.now())
+	if err != nil {
+		return OutletDay{}, err
+	}
+	out := OutletDay{BusinessDay: day.Format(time.DateOnly), Methods: []SummaryRow{}, Days: []DayTotal{}}
+	rows, err := s.pool.Query(ctx, `
+		select outlet_key, to_char(business_day, 'YYYY-MM-DD'), method, gross, tx_count from ledger.daily_summary
+		where business_id = $1 and outlet_key = $2 and business_day = $3 order by gross desc`, dev.BusinessID, dev.OutletID, day)
+	if err != nil {
+		return OutletDay{}, err
+	}
+	if out.Methods, err = pgx.CollectRows(rows, pgx.RowToStructByPos[SummaryRow]); err != nil {
+		return OutletDay{}, err
+	}
+	for _, m := range out.Methods {
+		out.Gross += m.Gross
+		out.Count += m.Count
+	}
+	rows, err = s.pool.Query(ctx, `
+		select to_char(d, 'YYYY-MM-DD'), coalesce(sum(gross), 0), coalesce(sum(tx_count), 0)::int
+		from generate_series($3::date - 6, $3::date, interval '1 day') d
+		left join ledger.daily_summary ds on ds.business_id = $1 and ds.outlet_key = $2 and ds.business_day = d
+		group by d order by d`, dev.BusinessID, dev.OutletID, day)
+	if err != nil {
+		return OutletDay{}, err
+	}
+	if out.Days, err = pgx.CollectRows(rows, pgx.RowToStructByPos[DayTotal]); err != nil {
+		return OutletDay{}, err
+	}
+	err = s.pool.QueryRow(ctx, `
+		select coalesce(sum(amount) filter (where direction = 'in'), 0), coalesce(sum(amount) filter (where direction = 'out'), 0)
+		from ledger.cash_move where outlet_id = $1 and business_day = $2`, dev.OutletID, day).Scan(&out.PettyIn, &out.PettyOut)
+	return out, err
+}

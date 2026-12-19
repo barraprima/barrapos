@@ -128,7 +128,12 @@ type Cashier struct {
 	SessionID string
 	MemberID  string
 	Name      string
+	Role      string // role at sign-in
 }
+
+// Manages reports whether the signed-in person is an owner or manager
+// (Ringkasan in the app).
+func (c Cashier) Manages() bool { return c.Role != "" && c.Role != RoleCashier }
 
 type deviceKey struct{}
 type cashierKey struct{}

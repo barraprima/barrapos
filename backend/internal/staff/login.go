@@ -145,7 +145,7 @@ func (s *Service) Login(ctx context.Context, in LoginRequest) (LoginResult, erro
 	if err != nil {
 		return LoginResult{}, err
 	}
-	if r.StaffToken, err = s.startSession(ctx, r.MemberID, r.BusinessID, r.OutletID, r.DeviceID); err != nil {
+	if r.StaffToken, err = s.startSession(ctx, r.MemberID, r.BusinessID, r.OutletID, r.DeviceID, r.Role); err != nil {
 		return LoginResult{}, err
 	}
 	if r.HasPIN, err = s.accounts.HasPIN(ctx, userID); err != nil {
@@ -156,7 +156,7 @@ func (s *Service) Login(ctx context.Context, in LoginRequest) (LoginResult, erro
 }
 
 // startSession ends any cashier session on the device and opens a new one.
-func (s *Service) startSession(ctx context.Context, memberID, businessID, outletID, deviceID string) (string, error) {
+func (s *Service) startSession(ctx context.Context, memberID, businessID, outletID, deviceID, role string) (string, error) {
 	raw := make([]byte, 24)
 	if _, err := rand.Read(raw); err != nil {
 		return "", err
@@ -167,8 +167,8 @@ func (s *Service) startSession(ctx context.Context, memberID, businessID, outlet
 		if _, err := tx.Exec(ctx, `update staff.session set ended_at = now() where device_id = $1 and ended_at is null`, deviceID); err != nil {
 			return err
 		}
-		_, err := tx.Exec(ctx, `insert into staff.session (id, token_hash, member_id, business_id, outlet_id, device_id) values ($1, $2, $3, $4, $5, $6)`,
-			ids.New("sss"), sum[:], memberID, businessID, outletID, deviceID)
+		_, err := tx.Exec(ctx, `insert into staff.session (id, token_hash, member_id, business_id, outlet_id, device_id, role) values ($1, $2, $3, $4, $5, $6, $7)`,
+			ids.New("sss"), sum[:], memberID, businessID, outletID, deviceID, role)
 		return err
 	})
 	return token, err

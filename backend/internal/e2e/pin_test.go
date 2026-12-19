@@ -74,4 +74,15 @@ func TestPINSwitching(t *testing.T) {
 		e.app(http.MethodPost, "/pin-login", dev, "", map[string]any{"user_id": dewiID, "pin": "2468"}, http.StatusUnauthorized)
 		e.app(http.MethodPost, "/pin-login", dev, "", map[string]any{"user_id": dewiID, "pin": "9999"}, http.StatusOK)
 	})
+
+	t.Run("Ringkasan: owners and managers only", func(t *testing.T) {
+		d := e.app(http.MethodPost, "/pin-login", dev, "", map[string]any{"user_id": dewiID, "pin": "9999"}, http.StatusOK)
+		e.app(http.MethodGet, "/summary/today", dev, d["staff_token"].(string), nil, http.StatusForbidden)
+		o := e.app(http.MethodPost, "/pin-login", dev, "", map[string]any{"user_id": byName["Sari"]["user_id"], "pin": "1357"}, http.StatusOK)
+		sum := e.app(http.MethodGet, "/summary/today", dev, o["staff_token"].(string), nil, http.StatusOK)
+		days := sum["days"].([]any)
+		if sum["gross"].(float64) != 15000 || sum["count"].(float64) != 1 || len(days) != 7 || days[6].(map[string]any)["gross"].(float64) != 15000 {
+			t.Fatalf("summary %v", sum)
+		}
+	})
 }

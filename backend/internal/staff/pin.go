@@ -88,7 +88,7 @@ func (s *Service) PinLogin(ctx context.Context, in PINLogin) (LoginResult, error
 	if r.MemberID, err = s.ensureProfile(ctx, dev.BusinessID, who.UserID, who.Name); err != nil {
 		return LoginResult{}, err
 	}
-	if r.StaffToken, err = s.startSession(ctx, r.MemberID, r.BusinessID, r.OutletID, r.DeviceID); err != nil {
+	if r.StaffToken, err = s.startSession(ctx, r.MemberID, r.BusinessID, r.OutletID, r.DeviceID, r.Role); err != nil {
 		return LoginResult{}, err
 	}
 	return r, nil

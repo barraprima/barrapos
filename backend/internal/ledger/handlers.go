@@ -50,6 +50,13 @@ func (s *Service) RegisterCashier(g *echo.Group) {
 		}
 		return c.JSON(http.StatusOK, map[string]any{"items": ms})
 	})
+	g.GET("/summary/today", func(c echo.Context) error {
+		d, err := s.OutletToday(c.Request().Context())
+		if err != nil {
+			return err
+		}
+		return c.JSON(http.StatusOK, d)
+	})
 	g.POST("/cash-sales", func(c echo.Context) error {
 		var in CashSale
 		if err := c.Bind(&in); err != nil {
