@@ -135,6 +135,7 @@ func Build(cfg config.Config, pool *pgxpool.Pool, runJobs bool, opts Options) (*
 	}
 	a.Intents = payments.NewIntents(pool, a.Providers, a.Accounts, getQueue, fallback, a.Staff, cfg.IntentTTL)
 	a.Orders = orders.NewService(pool, menuAdapter{a.Catalog}, outletAdapter{a.Tenant}, intentAdapter{a.Intents}, cashAdapter{a.Ledger})
+	a.Staff.SetOpenBills(a.Orders)
 	a.Gateway = push.NewGateway(pool, deviceAdapter{a.Devices}, a.Devices, push.NewPGBroker(pool))
 	return a, nil
 }

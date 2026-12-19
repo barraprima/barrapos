@@ -55,10 +55,17 @@ func TestOpenBills(t *testing.T) {
 		t.Fatalf("after add %v", again)
 	}
 
+	closeReq := map[string]any{"counted_cash": 0}
+	if busy := e.app(http.MethodPost, "/shifts/close", dev, staffTok, closeReq, http.StatusConflict); errCode(busy) != "open_bills" {
+		t.Fatalf("close with open bill %v", busy)
+	}
+	e.app(http.MethodPost, "/shifts/close", dev, staffTok, map[string]any{"counted_cash": 0, "force": true}, http.StatusConflict) // cashiers cannot force
+
 	e.app(http.MethodPost, "/orders/"+id+"/pay/cash", dev, staffTok, map[string]any{"tendered": 75000, "client_request_id": "pay1"}, http.StatusOK)
 	e.app(http.MethodPost, "/orders/"+id+"/lines", dev, staffTok, map[string]any{"client_request_id": "b3", "lines": []map[string]any{{"item_id": americano, "qty": 1}}}, http.StatusConflict)
 	tables = e.app(http.MethodGet, "/tables", dev, "", nil, http.StatusOK)["tables"].([]any)
 	if tables[0].(map[string]any)["open_bill"] != nil {
 		t.Fatalf("table still busy %v", tables)
 	}
+	e.app(http.MethodPost, "/shifts/close", dev, staffTok, map[string]any{"counted_cash": 75000}, http.StatusOK)
 }

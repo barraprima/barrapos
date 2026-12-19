@@ -3,6 +3,7 @@ package staff
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"time"
 
@@ -87,13 +88,24 @@ func (s *Service) OpenShiftID(ctx context.Context, deviceID string) (string, err
 
 // CloseShift compares counted cash with expected cash. A difference needs
 // a reason (mockup "Alasan selisih (wajib)").
-func (s *Service) CloseShift(ctx context.Context, counted int64, reason string) (Shift, error) {
-	dev, _, err := deviceAndCashier(ctx)
+// Unpaid bills at the outlet block closing; an owner or manager may close
+// anyway (force) and the bills stay open for the next shift.
+func (s *Service) CloseShift(ctx context.Context, counted int64, reason string, force bool) (Shift, error) {
+	dev, cashier, err := deviceAndCashier(ctx)
 	if err != nil {
 		return Shift{}, err
 	}
 	if counted < 0 {
 		return Shift{}, httpx.BadRequest("counted_cash cannot be negative")
+	}
+	if s.bills != nil && !(force && cashier.Manages()) {
+		n, err := s.bills.OpenBillCount(ctx, dev.OutletID)
+		if err != nil {
+			return Shift{}, err
+		}
+		if n > 0 {
+			return Shift{}, httpx.NewError(http.StatusConflict, "open_bills", fmt.Sprintf("%d bills are still unpaid", n))
+		}
 	}
 	var out Shift
 	err = db.InTx(ctx, s.pool, func(tx pgx.Tx) error {

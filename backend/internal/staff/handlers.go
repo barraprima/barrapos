@@ -94,11 +94,12 @@ func (s *Service) RegisterCashier(g *echo.Group) {
 		var in struct {
 			CountedCash int64  `json:"counted_cash"`
 			Reason      string `json:"variance_reason"`
+			Force       bool   `json:"force"`
 		}
 		if err := c.Bind(&in); err != nil {
 			return httpx.BadRequest("invalid JSON body")
 		}
-		sh, err := s.CloseShift(c.Request().Context(), in.CountedCash, in.Reason)
+		sh, err := s.CloseShift(c.Request().Context(), in.CountedCash, in.Reason, in.Force)
 		if err != nil {
 			return err
 		}

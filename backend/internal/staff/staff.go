@@ -22,8 +22,14 @@ type CashTotals interface {
 	PettyInShift(ctx context.Context, shiftID string) (in, out int64, err error)
 }
 
+// OpenBills is implemented by the orders module.
+type OpenBills interface {
+	OpenBillCount(ctx context.Context, outletID string) (int, error)
+}
+
 type Service struct {
 	pool     *pgxpool.Pool
+	bills    OpenBills
 	cash     CashTotals
 	devices  DeviceRegistrar
 	accounts Accounts
@@ -34,6 +40,9 @@ func NewService(pool *pgxpool.Pool) *Service { return &Service{pool: pool} }
 
 // SetCashTotals breaks the staff <-> ledger construction cycle.
 func (s *Service) SetCashTotals(c CashTotals) { s.cash = c }
+
+// SetOpenBills lets shift close check for unpaid bills.
+func (s *Service) SetOpenBills(b OpenBills) { s.bills = b }
 
 // Profile is the POS profile of an account in one business. Shifts and
 // ledger entries point to its id.

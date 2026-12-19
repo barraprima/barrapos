@@ -31,6 +31,13 @@ type OpenBill struct {
 	CreatedAt time.Time `json:"created_at"`
 }
 
+// OpenBillCount counts unpaid orders at an outlet (shift close check).
+func (s *Service) OpenBillCount(ctx context.Context, outletID string) (int, error) {
+	var n int
+	err := s.pool.QueryRow(ctx, `select count(*) from orders."order" where outlet_id = $1 and status = 'awaiting_payment'`, outletID).Scan(&n)
+	return n, err
+}
+
 // Tables lists the tables of the device's outlet with their open bills.
 func (s *Service) Tables(ctx context.Context) ([]Table, error) {
 	dev, ok := access.DeviceFrom(ctx)
