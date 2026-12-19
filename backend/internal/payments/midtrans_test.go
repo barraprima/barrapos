@@ -3,6 +3,7 @@ package payments
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -86,6 +87,9 @@ func TestMidtransAPI(t *testing.T) {
 			appendHeader = r.Header.Get("X-Append-Notification")
 			_, _ = io.WriteString(w, `{"status_code":"201","transaction_id":"tx-1","transaction_status":"pending",
 				"actions":[{"name":"generate-qr-code","method":"GET","url":"https://api.sandbox.midtrans.com/v2/qris/tx-1/qr-code"}]}`)
+		case r.URL.Path == "/v2/pin_denied/cancel":
+			w.WriteHeader(http.StatusForbidden)
+			_, _ = io.WriteString(w, `{"error":"Access denied"}`)
 		case r.URL.Path == "/v2/pin_paid/cancel":
 			_, _ = io.WriteString(w, `{"status_code":"412","status_message":"Merchant cannot modify the status of the transaction"}`)
 		default:
@@ -117,6 +121,9 @@ func TestMidtransAPI(t *testing.T) {
 	}
 	if err := m.CheckKeys(ctx, &Credentials{ServerKey: "SB-Mid-server-wrong"}); err != ErrBadKeys {
 		t.Fatalf("wrong key: %v", err)
+	}
+	if err := m.CancelDynamicQR(ctx, creds, "pin_denied"); !errors.Is(err, ErrCancelNotAllowed) {
+		t.Fatalf("403 on cancel: %v, want ErrCancelNotAllowed", err)
 	}
 	if err := m.CancelDynamicQR(ctx, creds, "pin_paid"); err != nil {
 		t.Fatalf("cancel of a final transaction should be a no-op: %v", err)

@@ -28,8 +28,16 @@ String fullTime(DateTime t) {
 
 String issuerLabel(String issuer) {
   const names = {
-    'gopay': 'GoPay', 'dana': 'DANA', 'ovo': 'OVO', 'shopeepay': 'ShopeePay', 'airpay shopee': 'ShopeePay',
-    'linkaja': 'LinkAja', 'bca': 'BCA', 'bri': 'BRI', 'bni': 'BNI', 'mandiri': 'Mandiri',
+    'gopay': 'GoPay',
+    'dana': 'DANA',
+    'ovo': 'OVO',
+    'shopeepay': 'ShopeePay',
+    'airpay shopee': 'ShopeePay',
+    'linkaja': 'LinkAja',
+    'bca': 'BCA',
+    'bri': 'BRI',
+    'bni': 'BNI',
+    'mandiri': 'Mandiri',
   };
   final k = issuer.toLowerCase();
   return names[k] ?? (issuer.isEmpty ? 'QRIS' : issuer);

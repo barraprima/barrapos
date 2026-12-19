@@ -33,29 +33,42 @@ class _OpenShiftScreenState extends State<OpenShiftScreen> {
     final s = widget.session;
     return Scaffold(
       appBar: AppBar(
-        title: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          const Text('Buka shift'),
-          Text('${s.staffName ?? ''} · ${s.outletLabel}',
-              style: const TextStyle(fontSize: 14, color: C.muted, fontWeight: FontWeight.w400)),
-        ]),
+        title: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text('Buka shift'),
+            Text(
+              '${s.staffName ?? ''} · ${s.outletLabel}',
+              style: const TextStyle(fontSize: 14, color: C.muted, fontWeight: FontWeight.w400),
+            ),
+          ],
+        ),
         actions: [TextButton(onPressed: s.signOut, child: const Text('Ganti kasir'))],
       ),
       body: SafeArea(
         child: Padding(
           padding: const EdgeInsets.all(16),
-          child: Column(children: [
-            Panel(
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                const Text('Modal awal di laci', style: TextStyle(color: C.muted, fontSize: 15)),
-                const SizedBox(height: 6),
-                Text(rupiah(cash), style: const TextStyle(fontSize: 40, fontWeight: FontWeight.w800)),
-              ]),
-            ),
-            const Spacer(),
-            Keypad(onKey: (k) => setState(() => cash = applyKey(cash, k))),
-            const SizedBox(height: 12),
-            SizedBox(width: double.infinity, child: PrimaryButton(label: 'Buka shift', busy: busy, onPressed: open)),
-          ]),
+          child: Column(
+            children: [
+              Panel(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    const Text('Modal awal di laci', style: TextStyle(color: C.muted, fontSize: 15)),
+                    const SizedBox(height: 6),
+                    Text(rupiah(cash), style: const TextStyle(fontSize: 40, fontWeight: FontWeight.w800)),
+                  ],
+                ),
+              ),
+              const Spacer(),
+              Keypad(onKey: (k) => setState(() => cash = applyKey(cash, k))),
+              const SizedBox(height: 12),
+              SizedBox(
+                width: double.infinity,
+                child: PrimaryButton(label: 'Buka shift', busy: busy, onPressed: open),
+              ),
+            ],
+          ),
         ),
       ),
     );

@@ -6,19 +6,14 @@ class Native {
   static const _m = MethodChannel('barrapos/native');
   static const _e = EventChannel('barrapos/events');
 
-  static Stream<Map<String, dynamic>> events() => _e
-      .receiveBroadcastStream()
-      .map((e) => Map<String, dynamic>.from(e as Map));
+  static Stream<Map<String, dynamic>> events() =>
+      _e.receiveBroadcastStream().map((e) => Map<String, dynamic>.from(e as Map));
 
   static Future<Map<String, dynamic>> status() async =>
       Map<String, dynamic>.from(await _m.invokeMethod('status') as Map);
 
   static Future<void> setCredentials(String apiBase, String deviceId, String refreshToken) =>
-      _m.invokeMethod('setCredentials', {
-        'api_base': apiBase,
-        'device_id': deviceId,
-        'refresh_token': refreshToken,
-      });
+      _m.invokeMethod('setCredentials', {'api_base': apiBase, 'device_id': deviceId, 'refresh_token': refreshToken});
 
   /// Throws [PlatformException] with code `revoked` or `offline`.
   static Future<String> accessToken() async => await _m.invokeMethod('accessToken') as String;

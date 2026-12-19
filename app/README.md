@@ -1,17 +1,28 @@
-# barrapos
+# BarraPOS app (Android)
 
-A new Flutter project.
+The outlet phone: payment soundbox plus a small cashier. Flutter for the
+screens; a Kotlin foreground service for everything that must keep
+working while the app is closed or the screen is off.
 
-## Getting Started
+| Part | Where | What it does |
+|---|---|---|
+| Soundbox service | `android/.../SoundboxService.kt` | One WebSocket to `/v1/ws`; announces each payment (chime + Indonesian TTS), ACKs it, reconnects with backoff, sends a device health report every 5 min, starts on boot |
+| Token store | `Store.kt` | Owns the device refresh and access tokens; Flutter asks for an access token over the method channel |
+| Announcer | `Announcer.kt`, `Terbilang.kt` | "Pembayaran diterima, dua puluh lima ribu rupiah" on the media stream |
+| Screens | `lib/screens/` | Pair, cashier PIN, open shift, Kasir, QRIS, Paid, Transaksi, Shift, Tutup shift, Pengaturan, Cek perangkat |
 
-This project is a starting point for a Flutter application.
+Flutter version is pinned in `.fvmrc` (3.41.5).
 
-A few resources to get you started if this is your first Flutter project:
+```sh
+fvm flutter test                       # Dart unit tests
+(cd android && ./gradlew :app:testDebugUnitTest)   # Kotlin unit tests
+fvm flutter run                        # against https://api.barraprima.com (staging)
+fvm flutter run --dart-define=API_BASE=http://10.0.2.2:8080   # local backend from the emulator
+```
 
-- [Learn Flutter](https://docs.flutter.dev/get-started/learn-flutter)
-- [Write your first Flutter app](https://docs.flutter.dev/get-started/codelab)
-- [Flutter learning resources](https://docs.flutter.dev/reference/learning-resources)
+To pair: create a pairing code in the owner portal (or
+`POST /v1/portal/businesses/{id}/outlets/{id}/pairing-codes`) and type it
+on the first screen.
 
-For help getting started with Flutter development, view the
-[online documentation](https://docs.flutter.dev/), which offers tutorials,
-samples, guidance on mobile development, and a full API reference.
+Known gaps: release signing, app icon, FCM wake-up, printer (Pro),
+offline cash queue.

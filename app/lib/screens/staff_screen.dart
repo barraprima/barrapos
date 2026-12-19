@@ -66,14 +66,24 @@ class _StaffScreenState extends State<StaffScreen> {
     final s = widget.session;
     return Scaffold(
       appBar: AppBar(
-        leading: picked == null ? null : BackButton(onPressed: () => setState(() {
+        leading: picked == null
+            ? null
+            : BackButton(
+                onPressed: () => setState(() {
                   picked = null;
                   pin = '';
-                })),
-        title: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(picked == null ? 'Siapa yang bertugas?' : 'Halo, ${picked!['name']}'),
-          Text(s.outletLabel, style: const TextStyle(fontSize: 14, color: C.muted, fontWeight: FontWeight.w400)),
-        ]),
+                }),
+              ),
+        title: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(picked == null ? 'Siapa yang bertugas?' : 'Halo, ${picked!['name']}'),
+            Text(
+              s.outletLabel,
+              style: const TextStyle(fontSize: 14, color: C.muted, fontWeight: FontWeight.w400),
+            ),
+          ],
+        ),
       ),
       body: SafeArea(child: picked == null ? names() : pinPad()),
     );
@@ -83,13 +93,17 @@ class _StaffScreenState extends State<StaffScreen> {
     if (roster == null) {
       return error == null
           ? const Center(child: CircularProgressIndicator())
-          : Center(child: TextButton(onPressed: load, child: Text(error!)));
+          : Center(
+              child: TextButton(onPressed: load, child: Text(error!)),
+            );
     }
     if (roster!.isEmpty) {
       return const Padding(
         padding: EdgeInsets.all(24),
-        child: Text('Belum ada kasir untuk outlet ini. Tambahkan kasir di portal pemilik.',
-            style: TextStyle(fontSize: 16, color: C.muted)),
+        child: Text(
+          'Belum ada kasir untuk outlet ini. Tambahkan kasir di portal pemilik.',
+          style: TextStyle(fontSize: 16, color: C.muted),
+        ),
       );
     }
     return RefreshIndicator(
@@ -106,15 +120,20 @@ class _StaffScreenState extends State<StaffScreen> {
               borderRadius: BorderRadius.circular(16),
               onTap: () => setState(() => picked = m),
               child: Panel(
-                child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-                  CircleAvatar(
-                    backgroundColor: C.blueSoft,
-                    child: Text('${m['name']}'.characters.first.toUpperCase(),
-                        style: const TextStyle(color: C.blue, fontWeight: FontWeight.w700)),
-                  ),
-                  const SizedBox(height: 8),
-                  Text('${m['name']}', style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600)),
-                ]),
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    CircleAvatar(
+                      backgroundColor: C.blueSoft,
+                      child: Text(
+                        '${m['name']}'.characters.first.toUpperCase(),
+                        style: const TextStyle(color: C.blue, fontWeight: FontWeight.w700),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Text('${m['name']}', style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600)),
+                  ],
+                ),
               ),
             ),
         ],
@@ -123,12 +142,15 @@ class _StaffScreenState extends State<StaffScreen> {
   }
 
   Widget pinPad() => Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(children: [
-          const SizedBox(height: 24),
-          const Text('Masukkan PIN', style: TextStyle(fontSize: 16, color: C.muted)),
-          const SizedBox(height: 16),
-          Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+    padding: const EdgeInsets.all(16),
+    child: Column(
+      children: [
+        const SizedBox(height: 24),
+        const Text('Masukkan PIN', style: TextStyle(fontSize: 16, color: C.muted)),
+        const SizedBox(height: 16),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
             for (var i = 0; i < 6; i++)
               Container(
                 margin: const EdgeInsets.all(8),
@@ -140,14 +162,16 @@ class _StaffScreenState extends State<StaffScreen> {
                   border: Border.all(color: i < 4 ? C.muted : C.line, width: 2),
                 ),
               ),
-          ]),
-          const Spacer(),
-          Keypad(thousands: false, onKey: key),
-          const SizedBox(height: 12),
-          SizedBox(
-            width: double.infinity,
-            child: PrimaryButton(label: 'Masuk', busy: busy, onPressed: pin.length >= 4 ? submit : null),
-          ),
-        ]),
-      );
+          ],
+        ),
+        const Spacer(),
+        Keypad(thousands: false, onKey: key),
+        const SizedBox(height: 12),
+        SizedBox(
+          width: double.infinity,
+          child: PrimaryButton(label: 'Masuk', busy: busy, onPressed: pin.length >= 4 ? submit : null),
+        ),
+      ],
+    ),
+  );
 }

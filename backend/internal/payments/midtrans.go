@@ -290,8 +290,17 @@ func (m Midtrans) CancelDynamicQR(ctx context.Context, c *Credentials, externalI
 	if errors.As(err, &me) && (me.StatusCode == "404" || me.StatusCode == "412") {
 		return nil // never charged, already final, or already paid
 	}
+	if errors.As(err, &me) && me.HTTPStatus == http.StatusForbidden {
+		// Some accounts may not cancel QRIS ({"error":"Access denied"}).
+		// Retrying cannot help; the QR still expires at custom_expiry and
+		// a late payment is recorded as paid_late.
+		return ErrCancelNotAllowed
+	}
 	return err
 }
+
+// ErrCancelNotAllowed means the merchant's account may not void QRIS.
+var ErrCancelNotAllowed = errors.New("midtrans: account may not cancel QRIS (HTTP 403)")
 
 // TransactionStatus asks Midtrans for one transaction (order id or
 // transaction id), as an event, for the gap detector.

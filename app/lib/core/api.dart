@@ -33,9 +33,11 @@ class Api {
   static Future<Map<String, dynamic>> pair(String code, String name) async {
     try {
       final r = await http
-          .post(Uri.parse('$apiBase/v1/app/pair'),
-              headers: {'Content-Type': 'application/json'},
-              body: jsonEncode({'code': code, 'name': name}))
+          .post(
+            Uri.parse('$apiBase/v1/app/pair'),
+            headers: {'Content-Type': 'application/json'},
+            body: jsonEncode({'code': code, 'name': name}),
+          )
           .timeout(const Duration(seconds: 15));
       return _decode(r);
     } on ApiError {
@@ -60,10 +62,11 @@ class Api {
     };
     final uri = Uri.parse('$apiBase/v1/app$path');
     try {
-      final r = await (method == 'GET'
-              ? http.get(uri, headers: headers)
-              : http.post(uri, headers: headers, body: body == null ? null : jsonEncode(body)))
-          .timeout(const Duration(seconds: 15));
+      final r =
+          await (method == 'GET'
+                  ? http.get(uri, headers: headers)
+                  : http.post(uri, headers: headers, body: body == null ? null : jsonEncode(body)))
+              .timeout(const Duration(seconds: 15));
       return _decode(r);
     } on ApiError {
       rethrow;
@@ -78,7 +81,11 @@ class Api {
       return body is Map<String, dynamic> ? body : {'items': body};
     }
     final m = body is Map ? body : {};
-    throw ApiError(r.statusCode, '${m['code'] ?? 'error'}', '${m['message'] ?? 'HTTP ${r.statusCode}'}',
-        r.headers['x-request-id'] ?? '');
+    throw ApiError(
+      r.statusCode,
+      '${m['code'] ?? 'error'}',
+      '${m['message'] ?? 'HTTP ${r.statusCode}'}',
+      r.headers['x-request-id'] ?? '',
+    );
   }
 }

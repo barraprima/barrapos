@@ -161,12 +161,28 @@ func (s *Service) ListShifts(ctx context.Context, outletID string, limit int) ([
 	if err != nil {
 		return nil, err
 	}
-	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (Shift, error) {
+	out, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (Shift, error) {
 		var sh Shift
 		err := r.Scan(&sh.ID, &sh.OutletID, &sh.DeviceID, &sh.MemberID, &sh.MemberName, &sh.OpenedAt, &sh.OpeningCash,
 			&sh.ExpectedCash, &sh.ClosedAt, &sh.CountedCash, &sh.Variance, &sh.VarianceReason)
 		return sh, err
 	})
+	if err != nil {
+		return nil, err
+	}
+	// Closed shifts keep expected cash; open ones are computed live.
+	for i := range out {
+		sh := &out[i]
+		if sh.ClosedAt != nil {
+			sh.CashSales = sh.ExpectedCash - sh.OpeningCash
+			continue
+		}
+		if sh.CashSales, err = s.cash.CashInShift(ctx, sh.ID); err != nil {
+			return nil, err
+		}
+		sh.ExpectedCash = sh.OpeningCash + sh.CashSales
+	}
+	return out, nil
 }
 
 func deviceAndCashier(ctx context.Context) (access.Device, access.Cashier, error) {

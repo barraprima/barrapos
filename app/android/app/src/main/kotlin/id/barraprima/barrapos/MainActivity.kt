@@ -1,6 +1,7 @@
 package id.barraprima.barrapos
 
 import android.content.Intent
+import android.media.AudioManager
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
@@ -74,6 +75,15 @@ class MainActivity : FlutterActivity() {
                     startActivity(Intent("com.android.settings.TTS_SETTINGS"))
                     result.success(null)
                 }
+                "raiseVolume" -> {
+                    val audio = getSystemService(AUDIO_SERVICE) as AudioManager
+                    val max = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
+                    audio.setStreamVolume(AudioManager.STREAM_MUSIC, max * 8 / 10, AudioManager.FLAG_SHOW_UI)
+                    result.success(null)
+                }
+                // Back on the home screen keeps the app alive in the background
+                // instead of closing it.
+                "background" -> { moveTaskToBack(true); result.success(null) }
                 "sdk" -> result.success(Build.VERSION.SDK_INT)
                 else -> result.notImplemented()
             }

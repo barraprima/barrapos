@@ -103,6 +103,10 @@ func TestCashierShiftAndLedger(t *testing.T) {
 
 	t.Run("closing the shift needs a reason when cash does not match", func(t *testing.T) {
 		cur := e.app(http.MethodGet, "/shifts/current", dev, "", nil, http.StatusOK)
+		open := e.call(http.MethodGet, base+"/shifts", owner, nil, http.StatusOK)["shifts"].([]any)[0].(map[string]any)
+		if open["expected_cash"].(float64) != 522000 || open["cash_sales"].(float64) != 322000 {
+			t.Fatalf("portal open shift = %v", open)
+		}
 		if cur["expected_cash"].(float64) != 522000 || cur["cash_sales"].(float64) != 322000 {
 			t.Fatalf("current shift = %v", cur)
 		}
@@ -112,7 +116,8 @@ func TestCashierShiftAndLedger(t *testing.T) {
 			t.Fatalf("variance = %v, want -22000", closed["variance"])
 		}
 		shifts := e.call(http.MethodGet, base+"/shifts", owner, nil, http.StatusOK)["shifts"].([]any)
-		if len(shifts) != 1 || shifts[0].(map[string]any)["variance_reason"] != "Kembalian salah" {
+		if len(shifts) != 1 || shifts[0].(map[string]any)["variance_reason"] != "Kembalian salah" ||
+			shifts[0].(map[string]any)["cash_sales"].(float64) != 322000 {
 			t.Fatalf("portal shifts = %v", shifts)
 		}
 	})

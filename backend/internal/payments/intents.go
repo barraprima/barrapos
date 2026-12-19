@@ -321,7 +321,12 @@ func (w *CancelProviderQRWorker) Work(ctx context.Context, job *river.Job[Cancel
 			return err
 		}
 	}
-	if err := p.CancelDynamicQR(ctx, creds, job.Args.IntentID); err != nil {
+	err = p.CancelDynamicQR(ctx, creds, job.Args.IntentID)
+	if errors.Is(err, ErrCancelNotAllowed) {
+		logx.Ctx(ctx).Warn().Str("intent_id", job.Args.IntentID).Msg("provider does not allow cancel; QR expires on its own")
+		return nil
+	}
+	if err != nil {
 		logx.Ctx(ctx).Warn().Err(err).Str("intent_id", job.Args.IntentID).Msg("provider cancel failed; will retry")
 		return err
 	}

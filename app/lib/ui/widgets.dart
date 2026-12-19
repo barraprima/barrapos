@@ -12,14 +12,14 @@ class Panel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Container(
-        padding: padding,
-        decoration: BoxDecoration(
-          color: color ?? Colors.white,
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: C.line),
-        ),
-        child: child,
-      );
+    padding: padding,
+    decoration: BoxDecoration(
+      color: color ?? Colors.white,
+      borderRadius: BorderRadius.circular(16),
+      border: Border.all(color: C.line),
+    ),
+    child: child,
+  );
 }
 
 class PrimaryButton extends StatelessWidget {
@@ -31,22 +31,29 @@ class PrimaryButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => SizedBox(
-        height: 52,
-        child: FilledButton(
-          style: FilledButton.styleFrom(
-            backgroundColor: C.blue,
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-            textStyle: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
-          ),
-          onPressed: busy ? null : onPressed,
-          child: busy
-              ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2.5, color: Colors.white))
-              : Row(mainAxisSize: MainAxisSize.min, children: [
-                  if (icon != null) ...[Icon(icon, size: 22), const SizedBox(width: 10)],
-                  Text(label),
-                ]),
-        ),
-      );
+    height: 52,
+    child: FilledButton(
+      style: FilledButton.styleFrom(
+        backgroundColor: C.blue,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        textStyle: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
+      ),
+      onPressed: busy ? null : onPressed,
+      child: busy
+          ? const SizedBox(
+              width: 22,
+              height: 22,
+              child: CircularProgressIndicator(strokeWidth: 2.5, color: Colors.white),
+            )
+          : Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (icon != null) ...[Icon(icon, size: 22), const SizedBox(width: 10)],
+                Text(label),
+              ],
+            ),
+    ),
+  );
 }
 
 class OutlineBtn extends StatelessWidget {
@@ -59,22 +66,26 @@ class OutlineBtn extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => SizedBox(
-        height: 52,
-        child: OutlinedButton(
-          style: OutlinedButton.styleFrom(
-            foregroundColor: color,
-            backgroundColor: fill ?? Colors.white,
-            side: BorderSide(color: color == C.ink ? C.line : color, width: color == C.ink ? 1 : 1.5),
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-            textStyle: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
-          ),
-          onPressed: onPressed,
-          child: Row(mainAxisSize: MainAxisSize.min, children: [
-            if (icon != null) ...[Icon(icon, size: 20), const SizedBox(width: 8)],
-            Text(label),
-          ]),
-        ),
-      );
+    height: 52,
+    child: OutlinedButton(
+      style: OutlinedButton.styleFrom(
+        foregroundColor: color,
+        backgroundColor: fill ?? Colors.white,
+        side: BorderSide(color: color == C.ink ? C.line : color, width: color == C.ink ? 1 : 1.5),
+        padding: const EdgeInsets.symmetric(horizontal: 12),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        textStyle: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
+      ),
+      onPressed: onPressed,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (icon != null) ...[Icon(icon, size: 20), const SizedBox(width: 8)],
+          Text(label),
+        ],
+      ),
+    ),
+  );
 }
 
 /// 3x4 number pad. Keys: digits, "000" (optional) and backspace.
@@ -92,31 +103,36 @@ class Keypad extends StatelessWidget {
       ['7', '8', '9'],
     ];
     Widget key(String k) => Expanded(
-          child: Padding(
-            padding: const EdgeInsets.all(5),
-            child: SizedBox(
-              height: keyHeight,
-              child: k.isEmpty
-                  ? const SizedBox()
-                  : OutlinedButton(
-                      style: OutlinedButton.styleFrom(
-                        backgroundColor: Colors.white,
-                        foregroundColor: C.ink,
-                        side: const BorderSide(color: C.line),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                      ),
-                      onPressed: () => onKey(k),
-                      child: k == '<'
-                          ? const Icon(Icons.backspace_outlined, size: 24)
-                          : Text(k, style: TextStyle(fontSize: k == '000' ? 20 : 26, fontWeight: FontWeight.w600)),
-                    ),
-            ),
-          ),
-        );
-    return Column(children: [
-      for (final r in rows) Row(children: r.map(key).toList()),
-      Row(children: [key(thousands ? '000' : ''), key('0'), key('<')]),
-    ]);
+      child: Padding(
+        padding: const EdgeInsets.all(5),
+        child: SizedBox(
+          height: keyHeight,
+          child: k.isEmpty
+              ? const SizedBox()
+              : OutlinedButton(
+                  style: OutlinedButton.styleFrom(
+                    backgroundColor: Colors.white,
+                    foregroundColor: C.ink,
+                    side: const BorderSide(color: C.line),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                  ),
+                  onPressed: () => onKey(k),
+                  child: k == '<'
+                      ? const Icon(Icons.backspace_outlined, size: 24)
+                      : Text(
+                          k,
+                          style: TextStyle(fontSize: k == '000' ? 20 : 26, fontWeight: FontWeight.w600),
+                        ),
+                ),
+        ),
+      ),
+    );
+    return Column(
+      children: [
+        for (final r in rows) Row(children: r.map(key).toList()),
+        Row(children: [key(thousands ? '000' : ''), key('0'), key('<')]),
+      ],
+    );
   }
 }
 
@@ -158,10 +174,12 @@ class SectionLabel extends StatelessWidget {
   final String text;
   @override
   Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.fromLTRB(4, 20, 4, 10),
-        child: Text(text.toUpperCase(),
-            style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: C.muted, letterSpacing: .6)),
-      );
+    padding: const EdgeInsets.fromLTRB(4, 20, 4, 10),
+    child: Text(
+      text.toUpperCase(),
+      style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: C.muted, letterSpacing: .6),
+    ),
+  );
 }
 
 class KV extends StatelessWidget {
@@ -171,12 +189,20 @@ class KV extends StatelessWidget {
   final Color? color;
   @override
   Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.symmetric(vertical: 9),
-        child: Row(children: [
-          Expanded(
-              child: Text(k,
-                  style: TextStyle(fontSize: 15, color: bold ? C.ink : C.muted, fontWeight: bold ? FontWeight.w700 : null))),
-          Text(v, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: color ?? C.ink)),
-        ]),
-      );
+    padding: const EdgeInsets.symmetric(vertical: 9),
+    child: Row(
+      children: [
+        Expanded(
+          child: Text(
+            k,
+            style: TextStyle(fontSize: 15, color: bold ? C.ink : C.muted, fontWeight: bold ? FontWeight.w700 : null),
+          ),
+        ),
+        Text(
+          v,
+          style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: color ?? C.ink),
+        ),
+      ],
+    ),
+  );
 }

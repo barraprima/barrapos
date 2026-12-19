@@ -56,7 +56,8 @@ class _QrisScreenState extends State<QrisScreen> {
     done = true;
     Navigator.of(context).pushReplacement(
       MaterialPageRoute(
-          builder: (_) => PaidScreen(session: widget.session, payment: p, note: '${widget.intent['note'] ?? ''}')),
+        builder: (_) => PaidScreen(session: widget.session, payment: p, note: '${widget.intent['note'] ?? ''}'),
+      ),
       result: true,
     );
   }
@@ -66,13 +67,15 @@ class _QrisScreenState extends State<QrisScreen> {
       final it = await widget.session.api.get('/payment-intents/$id');
       final st = '${it['status']}';
       if (st == 'paid' || st == 'paid_late') {
-        paid(PaymentEvent({
-          'payment_id': it['payment_id'],
-          'amount': it['amount'],
-          'method': 'qris_dynamic',
-          'intent_id': id,
-          'paid_at': it['paid_at'],
-        }));
+        paid(
+          PaymentEvent({
+            'payment_id': it['payment_id'],
+            'amount': it['amount'],
+            'method': 'qris_dynamic',
+            'intent_id': id,
+            'paid_at': it['paid_at'],
+          }),
+        );
       } else if (mounted) {
         setState(() => status = st);
         if (!quiet) {
@@ -106,75 +109,112 @@ class _QrisScreenState extends State<QrisScreen> {
         if (!didPop) cancel();
       },
       child: Scaffold(
-        appBar: AppBar(leading: BackButton(onPressed: cancel), title: const Text('Scan untuk bayar')),
+        appBar: AppBar(
+          leading: BackButton(onPressed: cancel),
+          title: const Text('Scan untuk bayar'),
+        ),
         body: SafeArea(
-          child: Column(children: [
-            Expanded(
-              child: ListView(padding: const EdgeInsets.all(16), children: [
-                const Center(child: Text('Total bayar', style: TextStyle(color: C.muted, fontSize: 15))),
-                Center(
-                  child: Text(rupiah(widget.intent['amount'] as num),
-                      style: const TextStyle(fontSize: 34, fontWeight: FontWeight.w800)),
-                ),
-                if (note.isNotEmpty) Center(child: Text(note, style: const TextStyle(color: C.muted, fontSize: 15))),
-                const SizedBox(height: 16),
-                Center(
-                  child: Panel(
-                    padding: const EdgeInsets.all(20),
-                    child: Column(children: [
-                      const Row(children: [
-                        Text('QRIS', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, letterSpacing: 2)),
-                      ]),
-                      const SizedBox(height: 12),
-                      Opacity(
-                        opacity: expired ? .15 : 1,
-                        child: qr.isNotEmpty
-                            ? QrImageView(data: qr, size: 260, padding: EdgeInsets.zero)
-                            : Image.network(img, width: 260, height: 260),
-                      ),
-                      const SizedBox(height: 12),
-                      Text(widget.session.outletLabel, style: const TextStyle(fontWeight: FontWeight.w600)),
-                    ]),
-                  ),
-                ),
-                const SizedBox(height: 16),
-                Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-                  Icon(Icons.circle, size: 10, color: expired ? C.red : C.blue),
-                  const SizedBox(width: 8),
-                  Text(
-                    expired ? (status == 'cancelled' ? 'Dibatalkan' : 'Kedaluwarsa') : 'Menunggu pembayaran · ',
-                    style: const TextStyle(fontSize: 16, color: C.muted),
-                  ),
-                  if (!expired) Text('$mm:$ss', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
-                ]),
-                const SizedBox(height: 16),
-                Container(
-                  padding: const EdgeInsets.all(14),
-                  decoration: BoxDecoration(
-                    color: C.warnSoft,
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: C.warnLine),
-                  ),
-                  child: const Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Icon(Icons.warning_amber_rounded, color: C.warn),
-                    SizedBox(width: 10),
-                    Expanded(
-                      child: Text('Jangan terima screenshot bukti bayar. Pesanan lunas hanya setelah HP berbunyi.',
-                          style: TextStyle(color: C.warn, fontSize: 15, height: 1.35)),
+          child: Column(
+            children: [
+              Expanded(
+                child: ListView(
+                  padding: const EdgeInsets.all(16),
+                  children: [
+                    const Center(
+                      child: Text('Total bayar', style: TextStyle(color: C.muted, fontSize: 15)),
                     ),
-                  ]),
+                    Center(
+                      child: Text(
+                        rupiah(widget.intent['amount'] as num),
+                        style: const TextStyle(fontSize: 34, fontWeight: FontWeight.w800),
+                      ),
+                    ),
+                    if (note.isNotEmpty)
+                      Center(
+                        child: Text(note, style: const TextStyle(color: C.muted, fontSize: 15)),
+                      ),
+                    const SizedBox(height: 16),
+                    Center(
+                      child: Panel(
+                        padding: const EdgeInsets.all(20),
+                        child: Column(
+                          children: [
+                            const Row(
+                              children: [
+                                Text(
+                                  'QRIS',
+                                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, letterSpacing: 2),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 12),
+                            Opacity(
+                              opacity: expired ? .15 : 1,
+                              child: qr.isNotEmpty
+                                  ? QrImageView(data: qr, size: 260, padding: EdgeInsets.zero)
+                                  : Image.network(img, width: 260, height: 260),
+                            ),
+                            const SizedBox(height: 12),
+                            Text(widget.session.outletLabel, style: const TextStyle(fontWeight: FontWeight.w600)),
+                          ],
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Icon(Icons.circle, size: 10, color: expired ? C.red : C.blue),
+                        const SizedBox(width: 8),
+                        Text(
+                          expired ? (status == 'cancelled' ? 'Dibatalkan' : 'Kedaluwarsa') : 'Menunggu pembayaran · ',
+                          style: const TextStyle(fontSize: 16, color: C.muted),
+                        ),
+                        if (!expired)
+                          Text('$mm:$ss', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+                      ],
+                    ),
+                    const SizedBox(height: 16),
+                    Container(
+                      padding: const EdgeInsets.all(14),
+                      decoration: BoxDecoration(
+                        color: C.warnSoft,
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: C.warnLine),
+                      ),
+                      child: const Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Icon(Icons.warning_amber_rounded, color: C.warn),
+                          SizedBox(width: 10),
+                          Expanded(
+                            child: Text(
+                              'Jangan terima screenshot bukti bayar. Pesanan lunas hanya setelah HP berbunyi.',
+                              style: TextStyle(color: C.warn, fontSize: 15, height: 1.35),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
                 ),
-              ]),
-            ),
-            Padding(
-              padding: const EdgeInsets.all(16),
-              child: Row(children: [
-                Expanded(child: OutlineBtn(label: expired ? 'Kembali' : 'Batalkan', onPressed: cancel)),
-                const SizedBox(width: 12),
-                Expanded(child: OutlineBtn(label: 'Cek status', color: C.blue, fill: C.blueSoft, onPressed: check)),
-              ]),
-            ),
-          ]),
+              ),
+              Padding(
+                padding: const EdgeInsets.all(16),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: OutlineBtn(label: expired ? 'Kembali' : 'Batalkan', onPressed: cancel),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: OutlineBtn(label: 'Cek status', color: C.blue, fill: C.blueSoft, onPressed: check),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );

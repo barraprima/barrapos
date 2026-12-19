@@ -12,12 +12,12 @@ enum Stage { loading, unpaired, signedOut, noShift, ready }
 /// A payment the soundbox service just announced.
 class PaymentEvent {
   PaymentEvent(Map<String, dynamic> m)
-      : paymentId = '${m['payment_id'] ?? ''}',
-        amount = (m['amount'] as num? ?? 0).toInt(),
-        method = '${m['method'] ?? ''}',
-        issuer = '${m['issuer'] ?? ''}',
-        intentId = '${m['intent_id'] ?? ''}',
-        paidAt = DateTime.tryParse('${m['paid_at']}') ?? DateTime.now();
+    : paymentId = '${m['payment_id'] ?? ''}',
+      amount = (m['amount'] as num? ?? 0).toInt(),
+      method = '${m['method'] ?? ''}',
+      issuer = '${m['issuer'] ?? ''}',
+      intentId = '${m['intent_id'] ?? ''}',
+      paidAt = DateTime.tryParse('${m['paid_at']}') ?? DateTime.now();
   final String paymentId, method, issuer, intentId;
   final int amount;
   final DateTime paidAt;
