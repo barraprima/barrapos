@@ -3,9 +3,11 @@ import 'package:flutter/services.dart';
 
 import 'core/native.dart';
 import 'core/session.dart';
+import 'screens/entry/create_pin_screen.dart';
+import 'screens/entry/welcome_screen.dart';
+import 'screens/entry/who_screen.dart';
 import 'screens/home_shell.dart';
 import 'screens/open_shift_screen.dart';
-import 'screens/login_screen.dart';
 import 'ui/theme.dart';
 
 void main() {
@@ -36,7 +38,9 @@ class BarraApp extends StatelessWidget {
         listenable: session,
         builder: (context, _) => switch (session.stage) {
           Stage.loading => const Scaffold(body: Center(child: CircularProgressIndicator())),
-          Stage.unpaired || Stage.signedOut => LoginScreen(session: session),
+          Stage.unpaired => WelcomeScreen(session: session),
+          Stage.signedOut => WhoScreen(session: session),
+          Stage.needPin => CreatePinScreen(session: session),
           Stage.noShift => OpenShiftScreen(session: session),
           Stage.ready => HomeShell(session: session),
         },

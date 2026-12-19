@@ -105,3 +105,32 @@ class Api {
     );
   }
 }
+
+/// The portal API with an account session, used only during the owner's
+/// first run in the app (sign-up, business, outlet, first cashiers).
+class Portal {
+  Portal(this.token);
+  final String token;
+
+  static Future<Map<String, dynamic>> signUp({required String name, required String email, required String password}) =>
+      _post('/v1/auth/signup', {'name': name, 'email': email.trim(), 'password': password}, null);
+
+  Future<Map<String, dynamic>> post(String path, [Object? body]) => _post(path, body, token);
+
+  static Future<Map<String, dynamic>> _post(String path, Object? body, String? token) async {
+    try {
+      final r = await http
+          .post(
+            Uri.parse('$apiBase$path'),
+            headers: {'Content-Type': 'application/json', 'Authorization': ?(token == null ? null : 'Bearer $token')},
+            body: body == null ? null : jsonEncode(body),
+          )
+          .timeout(const Duration(seconds: 20));
+      return Api._decode(r);
+    } on ApiError {
+      rethrow;
+    } catch (_) {
+      throw ApiError(0, 'offline', 'Tidak ada koneksi internet');
+    }
+  }
+}

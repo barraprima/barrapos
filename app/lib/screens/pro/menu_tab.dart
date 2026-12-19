@@ -5,6 +5,7 @@ import '../../core/format.dart';
 import '../../core/session.dart';
 import '../../ui/theme.dart';
 import '../../ui/widgets.dart';
+import '../cashier_tab.dart';
 import '../home_shell.dart';
 import 'checkout_screen.dart';
 import 'option_sheet.dart';
@@ -79,27 +80,49 @@ class _MenuTabState extends State<MenuTab> {
             .where((i) => category.isEmpty || i['category_id'] == category)
             .where((i) => q.isEmpty || '${i['name']}'.toLowerCase().contains(q))
             .toList();
+        final amountMode = s.checkoutMode == 'amount';
+        final append = s.cart.appendTo;
         return Scaffold(
-          appBar: AppBar(
-            toolbarHeight: 72,
-            title: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(s.outletLabel, overflow: TextOverflow.ellipsis),
-                Text(
-                  s.staffName ?? '',
-                  style: const TextStyle(fontSize: 15, color: C.muted, fontWeight: FontWeight.w400),
-                ),
-              ],
-            ),
-            actions: [
+          appBar: homeBar(context, s),
+          body: Column(
+            children: [
               Padding(
-                padding: const EdgeInsets.only(right: 16),
-                child: SoundChip(session: s),
+                padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+                child: Segmented(
+                  options: const [('menu', 'Menu'), ('amount', 'Nominal')],
+                  value: amountMode ? 'amount' : 'menu',
+                  onChanged: s.setCheckoutMode,
+                ),
+              ),
+              if (append != null)
+                Container(
+                  margin: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                  padding: const EdgeInsets.fromLTRB(14, 4, 4, 4),
+                  decoration: BoxDecoration(color: C.waitSoft, borderRadius: BorderRadius.circular(12)),
+                  child: Row(
+                    children: [
+                      const Icon(Icons.add_circle_outline, color: C.wait, size: 20),
+                      const SizedBox(width: 8),
+                      Expanded(child: Text('Menambah pesanan ${append.label}', style: T.strong.copyWith(color: C.wait))),
+                      TextButton(onPressed: s.cart.clear, child: const Text('Batal')),
+                    ],
+                  ),
+                ),
+              Expanded(
+                child: amountMode
+                    ? CashierTab(session: s, embedded: true, onAddedToCart: () => s.setCheckoutMode('menu'))
+                    : _menuBody(context, s, menu, items),
               ),
             ],
           ),
-          body: loading && menu == null
+          bottomNavigationBar: amountMode ? null : _cartBar(context, s),
+        );
+      },
+    );
+  }
+
+  Widget _menuBody(BuildContext context, Session s, MenuData? menu, List<Map<String, dynamic>> items) =>
+      loading && menu == null
               ? const Center(child: CircularProgressIndicator())
               : menu == null || menu.items.isEmpty
               ? const Padding(
@@ -157,7 +180,11 @@ class _MenuTabState extends State<MenuTab> {
                       SliverPadding(
                         padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
                         sliver: SliverGrid.count(
-                          crossAxisCount: 2,
+                          crossAxisCount: MediaQuery.of(context).size.width >= 900
+                              ? 4
+                              : MediaQuery.of(context).size.width >= 600
+                              ? 3
+                              : 2,
                           mainAxisSpacing: 10,
                           crossAxisSpacing: 10,
                           childAspectRatio: 1.75,
@@ -169,52 +196,46 @@ class _MenuTabState extends State<MenuTab> {
                       ),
                     ],
                   ),
-                ),
-          bottomNavigationBar: s.cart.count == 0
-              ? null
-              : Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-                  child: Material(
-                    color: C.blue,
-                    borderRadius: BorderRadius.circular(14),
-                    child: InkWell(
-                      borderRadius: BorderRadius.circular(14),
-                      onTap: () =>
-                          Navigator.of(context).push(MaterialPageRoute(builder: (_) => CheckoutScreen(session: s))),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
-                        child: Row(
-                          children: [
-                            Expanded(
-                              child: Column(
-                                mainAxisSize: MainAxisSize.min,
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text('${s.cart.count} item', style: const TextStyle(color: Colors.white70)),
-                                  Text(
-                                    rupiah(s.cart.subtotal),
-                                    style: const TextStyle(
-                                      color: Colors.white,
-                                      fontSize: 20,
-                                      fontWeight: FontWeight.w800,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                            const Text(
-                              'Lanjut',
-                              style: TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w700),
-                            ),
-                            const Icon(Icons.chevron_right, color: Colors.white),
-                          ],
-                        ),
+                );
+
+  Widget? _cartBar(BuildContext context, Session s) {
+    if (s.cart.count == 0) return null;
+    final append = s.cart.appendTo;
+    return SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+        child: Material(
+          color: C.ink,
+          borderRadius: BorderRadius.circular(14),
+          elevation: 6,
+          shadowColor: const Color(0x1A17181C),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(14),
+            onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => CheckoutScreen(session: s))),
+            child: SizedBox(
+              height: 64,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 18),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        '${s.cart.count} item · ${rupiah(s.cart.subtotal)}',
+                        style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w700, fontFeatures: tnum),
                       ),
                     ),
-                  ),
+                    Text(
+                      append == null ? 'Lanjut' : 'Kirim',
+                      style: const TextStyle(color: C.accent, fontSize: 16, fontWeight: FontWeight.w700),
+                    ),
+                    const Icon(Icons.arrow_forward, color: C.accent, size: 20),
+                  ],
                 ),
-        );
-      },
+              ),
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

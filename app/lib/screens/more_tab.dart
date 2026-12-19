@@ -4,17 +4,21 @@ import '../core/native.dart';
 import '../core/session.dart';
 import '../ui/theme.dart';
 import '../ui/widgets.dart';
+import 'entry/pin_pad.dart';
+import 'feed_tab.dart';
 import 'health_screen.dart';
+import 'home_shell.dart';
 import 'pro/printer_screen.dart';
 
-class SettingsTab extends StatefulWidget {
-  const SettingsTab({super.key, required this.session});
+/// Lainnya: device, sound, printer, people, plan.
+class MoreTab extends StatefulWidget {
+  const MoreTab({super.key, required this.session});
   final Session session;
   @override
-  State<SettingsTab> createState() => _SettingsTabState();
+  State<MoreTab> createState() => _MoreTabState();
 }
 
-class _SettingsTabState extends State<SettingsTab> {
+class _MoreTabState extends State<MoreTab> {
   int issues = 0;
 
   @override
@@ -53,19 +57,7 @@ class _SettingsTabState extends State<SettingsTab> {
     return ListenableBuilder(
       listenable: s,
       builder: (context, _) => Scaffold(
-        appBar: AppBar(
-          toolbarHeight: 72,
-          title: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text('Pengaturan'),
-              Text(
-                [s.outletLabel, '${s.me['device_name'] ?? ''}'].where((x) => x.isNotEmpty).join(' · '),
-                style: const TextStyle(fontSize: 15, color: C.muted, fontWeight: FontWeight.w400),
-              ),
-            ],
-          ),
-        ),
+        appBar: homeBar(context, s, title: 'Lainnya'),
         body: ListView(
           padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
           children: [
@@ -92,6 +84,19 @@ class _SettingsTabState extends State<SettingsTab> {
               const _Label('Pro'),
               _Group([
                 _Item(
+                  icon: Icons.receipt_long_outlined,
+                  title: 'Transaksi',
+                  sub: 'Semua pembayaran hari ini, termasuk QRIS stiker',
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute(
+                      builder: (_) => Scaffold(
+                        appBar: AppBar(title: const Text('Transaksi')),
+                        body: FeedTab(session: s, embedded: true),
+                      ),
+                    ),
+                  ),
+                ),
+                _Item(
                   icon: Icons.print_outlined,
                   title: 'Printer',
                   sub: s.autoPrint ? 'Struk dicetak otomatis' : 'Bluetooth, lebar kertas, cetak otomatis',
@@ -111,11 +116,23 @@ class _SettingsTabState extends State<SettingsTab> {
             const _Label('Akun'),
             _Group([
               _Item(
-                icon: Icons.person_outline,
-                title: 'Kasir aktif: ${s.staffName ?? '-'}',
-                sub: 'Keluar supaya kasir lain bisa masuk',
-                onTap: () => confirmSignOut(context, s.signOut, s.staffName),
+                icon: Icons.switch_account_outlined,
+                title: 'Ganti kasir',
+                sub: 'Sedang bertugas: ${s.staffName ?? '-'}. Shift tetap terbuka.',
+                onTap: s.switchPerson,
               ),
+              _Item(
+                icon: Icons.pin_outlined,
+                title: 'Ubah PIN saya',
+                sub: '4–6 angka untuk masuk di HP ini',
+                onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => _ChangePin(session: s))),
+              ),
+              if (s.manages)
+                const _Item(
+                  icon: Icons.group_outlined,
+                  title: 'Tim',
+                  sub: 'Tambah kasir, atur outlet dan reset PIN di portal.barraprima.com',
+                ),
               _Item(
                 icon: Icons.sell_outlined,
                 title: s.pro ? 'Paket Pro' : 'Paket Basic',
@@ -148,10 +165,7 @@ class _Label extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.fromLTRB(4, 20, 4, 10),
-    child: Text(
-      text.toUpperCase(),
-      style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: C.muted, letterSpacing: .6),
-    ),
+    child: Text(text.toUpperCase(), style: T.label),
   );
 }
 
@@ -162,7 +176,7 @@ class _Group extends StatelessWidget {
   Widget build(BuildContext context) => Container(
     decoration: BoxDecoration(
       color: Colors.white,
-      borderRadius: BorderRadius.circular(16),
+      borderRadius: BorderRadius.circular(14),
       border: Border.all(color: C.line),
     ),
     child: Column(
@@ -199,8 +213,8 @@ class _Item extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(title, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600)),
-                Text(sub, style: const TextStyle(color: C.muted)),
+                Text(title, style: T.strong),
+                Text(sub, style: T.caption),
               ],
             ),
           ),
@@ -227,4 +241,59 @@ String _date(Object? iso) {
   const m = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
   final l = d.toLocal();
   return '${l.day} ${m[l.month - 1]} ${l.year}';
+}
+
+class _ChangePin extends StatefulWidget {
+  const _ChangePin({required this.session});
+  final Session session;
+  @override
+  State<_ChangePin> createState() => _ChangePinState();
+}
+
+class _ChangePinState extends State<_ChangePin> {
+  String? first, error;
+  bool busy = false;
+  final pad = GlobalKey<PinPadState>();
+
+  Future<void> done(String pin) async {
+    if (first == null) {
+      setState(() => first = pin);
+      pad.currentState?.clear();
+      return;
+    }
+    if (pin != first) {
+      setState(() {
+        first = null;
+        error = 'PIN tidak sama. Ulangi.';
+      });
+      return;
+    }
+    setState(() => busy = true);
+    try {
+      await widget.session.setPinOnly(pin);
+      if (!mounted) return;
+      toast(context, 'PIN baru disimpan');
+      Navigator.pop(context);
+    } catch (e) {
+      if (mounted) showError(context, e);
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: Text(first == null ? 'PIN baru' : 'Ulangi PIN baru')),
+    body: SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          children: [
+            const Spacer(),
+            PinPad(key: pad, error: error, busy: busy, onDone: done, button: first == null ? 'Lanjut' : 'Simpan PIN'),
+          ],
+        ),
+      ),
+    ),
+  );
 }

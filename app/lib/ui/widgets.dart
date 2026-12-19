@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../core/api.dart';
+import '../core/format.dart';
 import 'theme.dart';
 
 /// White rounded card with a light border, as in the mockups.
@@ -15,7 +17,7 @@ class Panel extends StatelessWidget {
     padding: padding,
     decoration: BoxDecoration(
       color: color ?? Colors.white,
-      borderRadius: BorderRadius.circular(16),
+      borderRadius: BorderRadius.circular(14),
       border: Border.all(color: C.line),
     ),
     child: child,
@@ -31,10 +33,12 @@ class PrimaryButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => SizedBox(
-    height: 52,
+    height: 56,
     child: FilledButton(
       style: FilledButton.styleFrom(
-        backgroundColor: C.blue,
+        backgroundColor: C.accent,
+        disabledBackgroundColor: C.surface2,
+        disabledForegroundColor: C.ink3,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
         textStyle: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
       ),
@@ -66,7 +70,7 @@ class OutlineBtn extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => SizedBox(
-    height: 52,
+    height: 56,
     child: OutlinedButton(
       style: OutlinedButton.styleFrom(
         foregroundColor: color,
@@ -109,19 +113,21 @@ class Keypad extends StatelessWidget {
           height: keyHeight,
           child: k.isEmpty
               ? const SizedBox()
-              : OutlinedButton(
-                  style: OutlinedButton.styleFrom(
-                    backgroundColor: Colors.white,
+              : TextButton(
+                  style: TextButton.styleFrom(
+                    backgroundColor: C.surface2,
                     foregroundColor: C.ink,
-                    side: const BorderSide(color: C.line),
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                   ),
-                  onPressed: () => onKey(k),
+                  onPressed: () {
+                    HapticFeedback.lightImpact();
+                    onKey(k);
+                  },
                   child: k == '<'
                       ? const Icon(Icons.backspace_outlined, size: 24)
                       : Text(
                           k,
-                          style: TextStyle(fontSize: k == '000' ? 20 : 26, fontWeight: FontWeight.w600),
+                          style: TextStyle(fontFamily: display, fontSize: k == '000' ? 20 : 26, fontWeight: FontWeight.w700),
                         ),
                 ),
         ),
@@ -147,8 +153,146 @@ void showError(BuildContext context, Object e) {
   final msg = e is ApiError ? _friendly(e) : '$e';
   ScaffoldMessenger.of(context)
     ..hideCurrentSnackBar()
-    ..showSnackBar(SnackBar(content: Text(msg), behavior: SnackBarBehavior.floating));
+    ..showSnackBar(SnackBar(content: Text(msg)));
 }
+
+void toast(BuildContext context, String msg) {
+  ScaffoldMessenger.of(context)
+    ..hideCurrentSnackBar()
+    ..showSnackBar(SnackBar(content: Text(msg), duration: const Duration(seconds: 3)));
+}
+
+/// "Rp" at 60 % size before a large amount: the amount is the hero.
+class Amount extends StatelessWidget {
+  const Amount(this.value, {super.key, this.style = T.amountL, this.color});
+  final num value;
+  final TextStyle style;
+  final Color? color;
+  @override
+  Widget build(BuildContext context) {
+    final st = style.copyWith(color: color ?? style.color, fontFeatures: tnum);
+    return Text.rich(
+      TextSpan(
+        children: [
+          TextSpan(
+            text: 'Rp ',
+            style: st.copyWith(fontSize: (st.fontSize ?? 32) * .6, fontWeight: FontWeight.w500),
+          ),
+          TextSpan(text: rupiah(value, symbol: false), style: st),
+        ],
+      ),
+    );
+  }
+}
+
+/// Lunas / Menunggu / Batal / Ditolak.
+class StatusPill extends StatelessWidget {
+  const StatusPill(this.status, {super.key});
+  final String status;
+  @override
+  Widget build(BuildContext context) {
+    final (label, fg, bg) = switch (status) {
+      'paid' || 'lunas' => ('Lunas', C.paid, C.paidSoft),
+      'awaiting_payment' || 'pending' || 'open' => ('Menunggu', C.wait, C.waitSoft),
+      'cancelled' || 'expired' => ('Batal', C.ink2, C.surface2),
+      'failed' || 'refused' => ('Ditolak', C.problem, C.problemSoft),
+      _ => (status, C.ink2, C.surface2),
+    };
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(999)),
+      child: Text(label, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: fg)),
+    );
+  }
+}
+
+String initials(String name) {
+  final parts = name.trim().split(RegExp(r'\s+')).where((p) => p.isNotEmpty).toList();
+  if (parts.isEmpty) return '?';
+  if (parts.length == 1) return parts[0].substring(0, 1).toUpperCase();
+  return (parts[0][0] + parts[1][0]).toUpperCase();
+}
+
+class Avatar extends StatelessWidget {
+  const Avatar(this.name, {super.key, this.size = 36});
+  final String name;
+  final double size;
+  @override
+  Widget build(BuildContext context) => Container(
+    width: size,
+    height: size,
+    alignment: Alignment.center,
+    decoration: const BoxDecoration(color: C.accentSoft, shape: BoxShape.circle),
+    child: Text(
+      initials(name),
+      style: TextStyle(fontFamily: display, fontSize: size * .38, fontWeight: FontWeight.w700, color: C.accentDeep),
+    ),
+  );
+}
+
+/// Segmented control, e.g. Menu | Nominal.
+class Segmented extends StatelessWidget {
+  const Segmented({super.key, required this.options, required this.value, required this.onChanged});
+  final List<(String, String)> options; // (value, label)
+  final String value;
+  final ValueChanged<String> onChanged;
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.all(4),
+    decoration: BoxDecoration(color: C.surface2, borderRadius: BorderRadius.circular(12)),
+    child: Row(
+      children: [
+        for (final (v, label) in options)
+          Expanded(
+            child: GestureDetector(
+              onTap: () => onChanged(v),
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 200),
+                curve: Curves.easeOut,
+                height: 40,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: v == value ? C.surface : Colors.transparent,
+                  borderRadius: BorderRadius.circular(9),
+                  boxShadow: v == value
+                      ? const [BoxShadow(color: Color(0x1417181C), blurRadius: 6, offset: Offset(0, 2))]
+                      : null,
+                ),
+                child: Text(
+                  label,
+                  style: TextStyle(fontWeight: FontWeight.w600, color: v == value ? C.ink : C.ink2),
+                ),
+              ),
+            ),
+          ),
+      ],
+    ),
+  );
+}
+
+/// A bottom sheet with a title (Heading) and the content below.
+Future<R?> showSheet<R>(BuildContext context, {required String title, required Widget Function(BuildContext) builder}) =>
+    showModalBottomSheet<R>(
+      context: context,
+      isScrollControlled: true,
+      builder: (c) => Padding(
+        padding: EdgeInsets.only(bottom: MediaQuery.of(c).viewInsets.bottom),
+        child: SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(title, style: T.title),
+                const SizedBox(height: 16),
+                builder(c),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
 
 String _friendly(ApiError e) {
   switch (e.code) {
@@ -156,6 +300,14 @@ String _friendly(ApiError e) {
       return 'Tidak ada koneksi internet. Coba lagi.';
     case 'invalid_pin':
       return 'PIN salah.';
+    case 'no_pin':
+      return 'Belum punya PIN. Masuk dengan email dan password.';
+    case 'table_busy':
+      return 'Meja ini masih punya tagihan terbuka.';
+    case 'plan_required':
+      return 'Fitur ini butuh BarraPOS Pro.';
+    case 'item_unavailable':
+      return 'Ada menu yang sudah tidak tersedia. Muat ulang menu.';
     case 'invalid_login':
       return 'Email atau password salah.';
     case 'login_locked':
@@ -186,7 +338,7 @@ class SectionLabel extends StatelessWidget {
     padding: const EdgeInsets.fromLTRB(4, 20, 4, 10),
     child: Text(
       text.toUpperCase(),
-      style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: C.muted, letterSpacing: .6),
+      style: T.label,
     ),
   );
 }

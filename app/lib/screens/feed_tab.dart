@@ -4,12 +4,15 @@ import '../core/format.dart';
 import '../core/session.dart';
 import '../ui/theme.dart';
 import '../ui/widgets.dart';
-import 'cash_sheet.dart';
+import 'home_shell.dart';
 
 /// Transaksi shift: every payment at this outlet since the shift opened.
 class FeedTab extends StatefulWidget {
-  const FeedTab({super.key, required this.session});
+  const FeedTab({super.key, required this.session, this.embedded = false});
   final Session session;
+
+  /// Inside another screen that has its own app bar (Pro: Lainnya).
+  final bool embedded;
   @override
   State<FeedTab> createState() => FeedTabState();
 }
@@ -56,36 +59,9 @@ class FeedTabState extends State<FeedTab> {
         : entries;
     final opened = s.shift?['opened_at'] != null ? hm(DateTime.parse('${s.shift!['opened_at']}')) : '';
     return Scaffold(
-      appBar: AppBar(
-        toolbarHeight: 72,
-        title: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text('Transaksi shift'),
-            Text(
-              '${s.staffName ?? ''}${opened.isEmpty ? '' : ' · dibuka $opened'}',
-              style: const TextStyle(fontSize: 15, color: C.muted, fontWeight: FontWeight.w400),
-            ),
-          ],
-        ),
-        actions: [
-          Padding(
-            padding: const EdgeInsets.only(right: 16),
-            child: OutlinedButton.icon(
-              style: OutlinedButton.styleFrom(
-                foregroundColor: C.ink,
-                side: const BorderSide(color: C.line),
-                minimumSize: const Size(0, 44),
-              ),
-              icon: const Icon(Icons.add),
-              label: const Text('Catat tunai', style: TextStyle(fontWeight: FontWeight.w700)),
-              onPressed: () async {
-                if (await showCashSheet(context, s) == true) reload();
-              },
-            ),
-          ),
-        ],
-      ),
+      appBar: widget.embedded
+          ? null
+          : homeBar(context, s, title: 'Transaksi', actions: [if (opened.isNotEmpty) Center(child: Text('sejak $opened  ', style: T.caption))]),
       body: RefreshIndicator(
         onRefresh: reload,
         child: ListView(

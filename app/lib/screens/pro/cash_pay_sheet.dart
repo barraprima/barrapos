@@ -9,18 +9,24 @@ import '../../ui/widgets.dart';
 
 /// Cash for an order: amount received, quick amounts, change. Returns the
 /// paid order.
-Future<Map<String, dynamic>?> showCashPaySheet(BuildContext context, Session s, Map<String, dynamic> order) =>
-    showModalBottomSheet<Map<String, dynamic>>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.white,
-      builder: (_) => _CashPay(session: s, order: order),
-    );
+/// With [partial] (Split), less than the bill is accepted; the rest is paid
+/// by QRIS.
+Future<Map<String, dynamic>?> showCashPaySheet(
+  BuildContext context,
+  Session s,
+  Map<String, dynamic> order, {
+  bool partial = false,
+}) => showModalBottomSheet<Map<String, dynamic>>(
+  context: context,
+  isScrollControlled: true,
+  builder: (_) => _CashPay(session: s, order: order, partial: partial),
+);
 
 class _CashPay extends StatefulWidget {
-  const _CashPay({required this.session, required this.order});
+  const _CashPay({required this.session, required this.order, this.partial = false});
   final Session session;
   final Map<String, dynamic> order;
+  final bool partial;
   @override
   State<_CashPay> createState() => _CashPayState();
 }
@@ -61,26 +67,22 @@ class _CashPayState extends State<_CashPay> {
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.all(16),
+    padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
     child: Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          'Tunai · Pesanan ${widget.order['number']}',
-          style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
-        ),
-        Text('Tagihan ${rupiah(due)}', style: const TextStyle(color: C.muted)),
+        Text(widget.partial ? 'Split · bagian tunai' : 'Tunai · Pesanan ${widget.order['number']}', style: T.title),
+        Text('Tagihan ${rupiah(due)}', style: T.caption),
+        const SizedBox(height: 12),
+        Text(widget.partial ? 'Dibayar tunai' : 'Uang diterima', style: T.caption),
+        Amount(tendered),
+        if (widget.partial && tendered > 0 && tendered < due)
+          Text('Sisa ${rupiah(due - tendered)} dibayar dengan QRIS', style: T.strong.copyWith(color: C.wait))
+        else if (tendered >= due)
+          Text('Kembalian ${rupiah(tendered - due)}', style: T.heading.copyWith(color: C.paid)),
         const SizedBox(height: 8),
-        const Text('Uang diterima', style: TextStyle(color: C.muted)),
-        Text(rupiah(tendered), style: const TextStyle(fontSize: 34, fontWeight: FontWeight.w800)),
-        if (tendered >= due)
-          Text(
-            'Kembalian ${rupiah(tendered - due)}',
-            style: const TextStyle(color: C.green, fontSize: 18, fontWeight: FontWeight.w700),
-          ),
-        const SizedBox(height: 8),
-        Wrap(
+        if (!widget.partial) Wrap(
           spacing: 8,
           children: [
             for (final q in quick)
@@ -91,7 +93,11 @@ class _CashPayState extends State<_CashPay> {
         const SizedBox(height: 8),
         SizedBox(
           width: double.infinity,
-          child: PrimaryButton(label: 'Selesai', busy: busy, onPressed: tendered >= due ? pay : null),
+          child: PrimaryButton(
+            label: widget.partial && tendered < due ? 'Terima tunai, lanjut QRIS' : 'Terima tunai',
+            busy: busy,
+            onPressed: tendered >= due || (widget.partial && tendered > 0) ? pay : null,
+          ),
         ),
       ],
     ),

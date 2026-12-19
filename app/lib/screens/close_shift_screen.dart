@@ -7,8 +7,11 @@ import '../ui/widgets.dart';
 
 /// Tutup shift: count the drawer; a difference needs a reason.
 class CloseShiftScreen extends StatefulWidget {
-  const CloseShiftScreen({super.key, required this.session});
+  const CloseShiftScreen({super.key, required this.session, this.moves = const []});
   final Session session;
+
+  /// Kas kecil of this shift, listed on its own.
+  final List<Map<String, dynamic>> moves;
   @override
   State<CloseShiftScreen> createState() => _CloseShiftScreenState();
 }
@@ -62,8 +65,8 @@ class _CloseShiftScreenState extends State<CloseShiftScreen> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const Text('Uang yang dihitung', style: TextStyle(color: C.muted)),
-              Text(rupiah(v), style: const TextStyle(fontSize: 36, fontWeight: FontWeight.w800)),
+              const Text('Uang yang dihitung', style: T.caption),
+              Amount(v),
               const SizedBox(height: 8),
               Keypad(keyHeight: 52, onKey: (k) => set(() => v = applyKey(v, k, max: 1000000000))),
               const SizedBox(height: 8),
@@ -135,6 +138,8 @@ class _CloseShiftScreenState extends State<CloseShiftScreen> {
                       children: [
                         KV('Modal awal', rupiah(sh['opening_cash'] as num? ?? 0)),
                         KV('Penjualan tunai', rupiah(sh['cash_sales'] as num? ?? 0)),
+                        KV('Kas masuk', rupiah(sh['petty_in'] as num? ?? 0)),
+                        KV('Kas keluar', '−${rupiah(sh['petty_out'] as num? ?? 0)}'),
                         const Divider(color: C.line, height: 1),
                         KV('Seharusnya ada', rupiah(expected), bold: true),
                       ],

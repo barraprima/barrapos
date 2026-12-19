@@ -9,9 +9,10 @@ import 'api.dart';
 import 'cart.dart';
 import 'native.dart';
 
-/// unpaired and signedOut both show the login screen; signedOut means the
-/// phone is still set up for an outlet and keeps announcing payments.
-enum Stage { loading, unpaired, signedOut, noShift, ready }
+/// unpaired: a new phone (welcome). signedOut: the phone is set up for an
+/// outlet and shows "Siapa yang bertugas?"; it keeps announcing payments.
+/// needPin: signed in with email and password but no PIN yet.
+enum Stage { loading, unpaired, signedOut, needPin, noShift, ready }
 
 /// A payment the soundbox service just announced.
 class PaymentEvent {
@@ -32,6 +33,11 @@ class Session extends ChangeNotifier {
   Stage stage = Stage.loading;
   Map<String, dynamic> me = {};
   String? staffId, staffName;
+
+  /// Role at sign-in: owner, admin, area_manager, outlet_manager, cashier.
+  String role = 'cashier';
+  bool get manages => role != 'cashier';
+
   Map<String, dynamic>? shift;
   String connection = 'stopped'; // from the soundbox service
   bool speak = true;
@@ -49,6 +55,13 @@ class Session extends ChangeNotifier {
   bool get autoPrint => _prefs?.getBool('auto_print') ?? false;
   Future<void> setAutoPrint(bool on) async {
     await _prefs?.setBool('auto_print', on);
+    notifyListeners();
+  }
+
+  /// Pro checkout mode, remembered per phone: menu or amount (fast charge).
+  String get checkoutMode => _prefs?.getString('checkout_mode') ?? 'menu';
+  Future<void> setCheckoutMode(String m) async {
+    await _prefs?.setString('checkout_mode', m);
     notifyListeners();
   }
 
@@ -106,6 +119,7 @@ class Session extends ChangeNotifier {
     if (cached != null) me = jsonDecode(cached) as Map<String, dynamic>;
     staffId = _prefs!.getString('staff_id');
     staffName = _prefs!.getString('staff_name');
+    role = _prefs!.getString('staff_role') ?? 'cashier';
     api.staffToken = _prefs!.getString('staff_token');
     await _guard(() async {
       me = await api.get('/me');
@@ -141,15 +155,88 @@ class Session extends ChangeNotifier {
       'outlet_id': ?outletId,
     });
     await Native.setCredentials(apiBase, '${r['device_id']}', '${r['refresh_token']}');
+    await Native.startService();
+    await _signedIn(r);
+    me = await api.get('/me');
+    await _prefs!.setString('me', jsonEncode(me));
+    if (r['has_pin'] != true) return _go(Stage.needPin);
+    await refreshShift();
+  }
+
+  Future<void> _signedIn(Map<String, dynamic> r) async {
     staffId = '${r['member_id']}';
     staffName = '${r['name']}';
+    role = '${r['role'] ?? 'cashier'}';
     api.staffToken = '${r['staff_token']}';
     await _prefs!.setString('staff_id', staffId!);
     await _prefs!.setString('staff_name', staffName!);
+    await _prefs!.setString('staff_role', role);
     await _prefs!.setString('staff_token', api.staffToken!);
-    me = await api.get('/me');
-    await _prefs!.setString('me', jsonEncode(me));
+  }
+
+  /// Owner first run: account, business, first outlet, optional Pro trial,
+  /// then this phone signs in at that outlet. Returns the portal token, used
+  /// right after for "Tambah kasir".
+  Future<String> signUpOwner({
+    required String name,
+    required String email,
+    required String password,
+    required String business,
+    required String outlet,
+    required bool tryPro,
+  }) async {
+    final s = await Portal.signUp(name: name, email: email, password: password);
+    final token = '${s['token']}';
+    final p = Portal(token);
+    final biz = await p.post('/v1/portal/businesses', {'name': business});
+    final base = '/v1/portal/businesses/${biz['id']}';
+    final out = await p.post('$base/outlets', {'name': outlet});
+    if (tryPro) await p.post('$base/outlets/${out['id']}/pro-trial');
+    await login(email, password, outletId: '${out['id']}', deviceName: 'HP kasir $outlet');
+    ownerSetup = (portal: p, base: base, outletId: '${out['id']}');
+    return token;
+  }
+
+  /// Portal access right after the owner's sign-up (Tambah kasir).
+  ({Portal portal, String base, String outletId})? ownerSetup;
+
+  /// People who may work at this outlet ("Siapa yang bertugas?").
+  Future<List<Map<String, dynamic>>> people() async {
+    final r = await api.get('/people');
+    final list = (r['people'] as List? ?? []).cast<Map<String, dynamic>>();
+    await _prefs!.setString('people', jsonEncode(list));
+    return list;
+  }
+
+  /// The last list, for showing names while offline.
+  List<Map<String, dynamic>> get cachedPeople {
+    final c = _prefs?.getString('people');
+    return c == null ? [] : (jsonDecode(c) as List).cast<Map<String, dynamic>>();
+  }
+
+  /// Switch person with a PIN. The shift on this phone stays open.
+  Future<void> pinLogin(String userId, String pin) async {
+    final r = await api.post('/pin-login', {'user_id': userId, 'pin': pin});
+    await _signedIn(r);
     await refreshShift();
+  }
+
+  /// "Buat PIN" after an email login.
+  Future<void> setPin(String pin) async {
+    await call(() => api.put('/me/pin', {'pin': pin}));
+    if (stage == Stage.needPin) await refreshShift();
+  }
+
+  /// Sets the PIN without leaving the PIN screen (owner first run).
+  Future<void> setPinOnly(String pin) => call(() => api.put('/me/pin', {'pin': pin}));
+
+  /// Ganti kasir: end this person's session, back to the name list.
+  Future<void> switchPerson() async {
+    try {
+      await api.post('/staff/sign-out');
+    } on ApiError catch (_) {}
+    await _clearStaff();
+    _go(Stage.signedOut);
   }
 
   /// Pairing with a code from the portal (kitchen screens, owner phones).
@@ -159,22 +246,6 @@ class Session extends ChangeNotifier {
     me = await api.get('/me');
     await _prefs!.setString('me', jsonEncode(me));
     _go(Stage.signedOut);
-  }
-
-  Future<List<Map<String, dynamic>>> roster() async {
-    final r = await api.get('/staff');
-    return (r['staff'] as List? ?? []).cast<Map<String, dynamic>>();
-  }
-
-  Future<void> signIn(String memberId, String pin) async {
-    final r = await api.post('/staff/sign-in', {'member_id': memberId, 'pin': pin});
-    staffId = '${r['member_id']}';
-    staffName = '${r['name']}';
-    api.staffToken = '${r['staff_token']}';
-    await _prefs!.setString('staff_id', staffId!);
-    await _prefs!.setString('staff_name', staffName!);
-    await _prefs!.setString('staff_token', api.staffToken!);
-    await afterSignIn();
   }
 
   Future<void> afterSignIn() async {
@@ -272,7 +343,8 @@ class Session extends ChangeNotifier {
 
   Future<void> _clearStaff() async {
     staffId = staffName = api.staffToken = null;
-    for (final k in ['staff_id', 'staff_name', 'staff_token']) {
+    role = 'cashier';
+    for (final k in ['staff_id', 'staff_name', 'staff_role', 'staff_token']) {
       await _prefs?.remove(k);
     }
   }

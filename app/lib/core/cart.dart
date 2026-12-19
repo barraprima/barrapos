@@ -15,14 +15,21 @@ class MenuData {
 
 class CartLine {
   CartLine({required this.item, required this.options, this.qty = 1, this.note = ''});
+
+  /// A "Nominal" line: a name and an amount, no menu item.
+  CartLine.custom(String name, int amount, {this.note = ''})
+    : item = {'name': name, 'price': amount},
+      options = [],
+      qty = 1;
   final Map<String, dynamic> item;
+  bool get custom => item['id'] == null;
 
   /// Chosen options: {id, name, price_delta, group}.
   final List<Map<String, dynamic>> options;
   int qty;
   String note;
 
-  String get key => '${item['id']}|${options.map((o) => o['id']).join(',')}|$note';
+  String get key => '${item['id'] ?? 'custom:${item['name']}:${item['price']}'}|${options.map((o) => o['id']).join(',')}|$note';
   int get unitPrice =>
       (item['price'] as num).toInt() + options.fold(0, (a, o) => a + (o['price_delta'] as num).toInt());
   int get total => unitPrice * qty;
@@ -36,6 +43,9 @@ class Cart extends ChangeNotifier {
   String type = 'dine_in';
   String table = '';
   int discount = 0;
+
+  /// Set when adding items to an open bill ("Tambah" on a table).
+  ({String id, String label})? appendTo;
   String clientRequestId = _newId();
 
   static String _newId() => '${DateTime.now().microsecondsSinceEpoch}-${Random().nextInt(1 << 32)}';
@@ -84,8 +94,16 @@ class Cart extends ChangeNotifier {
     discount = 0;
     table = '';
     type = 'dine_in';
+    appendTo = null;
     clientRequestId = _newId();
     notifyListeners();
+  }
+
+  void startAppend(String orderId, String label) {
+    lines.clear();
+    discount = 0;
+    appendTo = (id: orderId, label: label);
+    _changed();
   }
 
   /// Any change makes a new order: a retry of the same cart reuses the id.
@@ -94,21 +112,27 @@ class Cart extends ChangeNotifier {
     notifyListeners();
   }
 
+  List<Map<String, dynamic>> get lineRequests => [
+    for (final l in lines)
+      l.custom
+          ? {'name': l.item['name'], 'amount': l.item['price'], 'qty': l.qty, 'note': l.note}
+          : {
+              'item_id': l.item['id'],
+              'qty': l.qty,
+              'option_ids': [for (final o in l.options) o['id']],
+              'note': l.note,
+            },
+  ];
+
   Map<String, dynamic> toOrder() => {
     'client_request_id': clientRequestId,
     'type': type,
     'table_label': table,
     'discount': discount,
-    'lines': [
-      for (final l in lines)
-        {
-          'item_id': l.item['id'],
-          'qty': l.qty,
-          'option_ids': [for (final o in l.options) o['id']],
-          'note': l.note,
-        },
-    ],
+    'lines': lineRequests,
   };
+
+  Map<String, dynamic> toAddLines() => {'client_request_id': clientRequestId, 'lines': lineRequests};
 }
 
 /// Same rounding as the server: service on (subtotal - discount), PB1 on

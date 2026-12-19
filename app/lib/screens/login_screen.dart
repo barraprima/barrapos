@@ -4,7 +4,6 @@ import '../core/api.dart';
 import '../core/session.dart';
 import '../ui/theme.dart';
 import '../ui/widgets.dart';
-import 'pair_screen.dart';
 
 /// Cashier login: email and password set by the owner in the portal. The
 /// phone sets itself up for the cashier's outlet; no pairing code needed.
@@ -26,6 +25,7 @@ class _LoginScreenState extends State<LoginScreen> {
     setState(() => busy = true);
     try {
       await widget.session.login(email.text, password.text, outletId: outletId);
+      if (mounted) Navigator.of(context).popUntil((r) => r.isFirst);
     } on ApiError catch (e) {
       if (e.code == 'choose_outlet' && mounted) {
         final picked = await pickOutlet((e.details['outlets'] as List? ?? []).cast<Map>());
@@ -49,13 +49,17 @@ class _LoginScreenState extends State<LoginScreen> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           const Padding(
-            padding: EdgeInsets.fromLTRB(20, 20, 20, 8),
-            child: Text('Kerja di outlet mana hari ini?', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
+            padding: EdgeInsets.fromLTRB(20, 0, 20, 8),
+            child: Text('Pilih outlet', style: T.title),
+          ),
+          const Padding(
+            padding: EdgeInsets.fromLTRB(20, 0, 20, 8),
+            child: Text('HP ini akan dipasang di outlet yang Anda pilih.', style: T.caption),
           ),
           for (final o in outlets)
             ListTile(
               leading: const Icon(Icons.storefront_outlined),
-              title: Text('${o['name']}', style: const TextStyle(fontSize: 17)),
+              title: Text('${o['name']}', style: T.strong),
               onTap: () => Navigator.pop(c, '${o['id']}'),
             ),
           const SizedBox(height: 8),
@@ -69,32 +73,22 @@ class _LoginScreenState extends State<LoginScreen> {
     final s = widget.session;
     final setUp = s.stage == Stage.signedOut && s.outletLabel.isNotEmpty;
     return Scaffold(
+      appBar: AppBar(),
       body: SafeArea(
         child: AutofillGroup(
           child: ListView(
             padding: const EdgeInsets.all(24),
             children: [
-              const SizedBox(height: 24),
-              Align(
-                alignment: Alignment.centerLeft,
-                child: Container(
-                  width: 64,
-                  height: 64,
-                  decoration: BoxDecoration(color: C.blueSoft, borderRadius: BorderRadius.circular(16)),
-                  child: const Icon(Icons.volume_up_rounded, color: C.blue, size: 34),
-                ),
-              ),
-              const SizedBox(height: 20),
-              const Text('Masuk kasir', style: TextStyle(fontSize: 28, fontWeight: FontWeight.w800)),
+              const Text('Masuk', style: T.amountL),
               const SizedBox(height: 8),
               Text(
                 setUp
-                    ? 'HP ini terpasang di ${s.outletLabel} dan tetap mengumumkan pembayaran. Masuk untuk mulai shift.'
-                    : 'Pakai email dan password dari pemilik usaha.',
+                    ? 'HP ini terpasang di ${s.outletLabel}. Masuk dengan email bila lupa PIN atau belum punya PIN.'
+                    : 'Pakai email dan password akun Anda. Akun kasir dibuat oleh pemilik usaha.',
                 style: const TextStyle(fontSize: 16, color: C.muted, height: 1.4),
               ),
               const SizedBox(height: 28),
-              const Text('Email', style: TextStyle(fontWeight: FontWeight.w600)),
+              const Text('Email', style: T.strong),
               const SizedBox(height: 8),
               TextField(
                 controller: email,
@@ -105,7 +99,7 @@ class _LoginScreenState extends State<LoginScreen> {
                 decoration: const InputDecoration(hintText: 'nama@contoh.com'),
               ),
               const SizedBox(height: 16),
-              const Text('Password', style: TextStyle(fontWeight: FontWeight.w600)),
+              const Text('Password', style: T.strong),
               const SizedBox(height: 8),
               TextField(
                 controller: password,
@@ -126,16 +120,8 @@ class _LoginScreenState extends State<LoginScreen> {
               const Text(
                 'Lupa password? Minta pemilik atau manajer outlet menggantinya di portal.',
                 textAlign: TextAlign.center,
-                style: TextStyle(color: C.muted),
+                style: T.caption,
               ),
-              if (!setUp) ...[
-                const SizedBox(height: 24),
-                TextButton(
-                  onPressed: () =>
-                      Navigator.of(context).push(MaterialPageRoute(builder: (_) => PairScreen(session: s))),
-                  child: const Text('Pasang dengan kode dari portal'),
-                ),
-              ],
             ],
           ),
         ),
