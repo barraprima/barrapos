@@ -120,6 +120,21 @@ Money in or out of the drawer that isn't a sale: buying ice, gas, change from th
 - **Ringkasan tab:** today, with QRIS, cash and petty cash, sales per hour and per outlet, silent phones, open bills, and the shifts with a cash difference.
 - **Alerts** (push): a silent phone, a cash difference above the threshold, petty cash above the threshold, an item voided after the kitchen, and a shift closed.
 
+## J11. Kitchen screen (Pro)
+
+The kitchen screen is a **device mode**, not a person or a role. Kitchen staff do not sign in, handle money or see sales.
+
+1. **Set up:** on the cashier phone, an owner or manager opens **Lainnya → Pasang layar dapur** and gets an 8-letter code. On the kitchen phone or tablet, open BarraPOS, tap **Pasang layar dapur dengan kode** and enter it. The device stays a kitchen screen until it is removed.
+2. **Tickets:** every batch of an order is one ticket. A ticket arrives when:
+   - an open bill is saved to a table (**Simpan ke meja**),
+   - items are added to a bill (**Tambah → Kirim**), as a new ticket marked "Tambahan 2",
+   - a pay-first order is paid.
+   Lines with only an amount (Nominal) never go to the kitchen.
+3. **Flow:** each ticket moves **Baru → Dimasak → Siap → Sudah diantar** with one tap. A long press undoes one step. New tickets chime.
+4. **Timing:** each ticket shows minutes since it was sent: amber after 10 minutes and red after 20.
+5. **Cashier side:** the bill shows each batch as Dikirim ke dapur, Dimasak, Siap diantar or Sudah diantar.
+6. **No kitchen screen:** a printed kitchen ticket on the cashier printer comes later.
+
 ## Screen map (v2)
 
 | Area | Phone | Tablet landscape (Pro) |

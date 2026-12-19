@@ -3,6 +3,7 @@ package orders
 import (
 	"errors"
 	"net/http"
+	"strconv"
 
 	"github.com/labstack/echo/v4"
 
@@ -25,6 +26,30 @@ func (s *Service) RegisterDevice(g *echo.Group) {
 			return err
 		}
 		return c.JSON(http.StatusOK, map[string]any{"tables": ts})
+	})
+	g.GET("/kitchen/tickets", func(c echo.Context) error {
+		ts, err := s.KitchenTickets(c.Request().Context())
+		if err != nil {
+			return err
+		}
+		return c.JSON(http.StatusOK, map[string]any{"tickets": ts})
+	})
+	g.POST("/kitchen/tickets/:order_id/:batch/status", func(c echo.Context) error {
+		batch, err := strconv.Atoi(c.Param("batch"))
+		if err != nil {
+			return httpx.BadRequest("batch must be a number")
+		}
+		var in struct {
+			Status string `json:"status"`
+		}
+		if err := c.Bind(&in); err != nil {
+			return httpx.BadRequest("invalid JSON body")
+		}
+		t, err := s.SetTicketStatus(c.Request().Context(), c.Param("order_id"), batch, in.Status)
+		if err != nil {
+			return err
+		}
+		return c.JSON(http.StatusOK, t)
 	})
 	g.GET("/orders/:id", func(c echo.Context) error {
 		o, err := s.Get(c.Request().Context(), c.Param("id"))

@@ -6,6 +6,7 @@ import (
 	"context"
 	"crypto/subtle"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -160,7 +161,7 @@ func (a *App) RegisterAPI(e *echo.Echo) {
 	app := e.Group("/v1/app")
 	a.Devices.RegisterApp(app)  // pair, token: no device auth yet
 	a.Staff.RegisterPublic(app) // cashier email + password login
-	dev := app.Group("", a.deviceAuth)
+	dev := app.Group("", a.deviceAuth, kitchenGuard)
 	dev.GET("/me", a.deviceMe)
 	a.Staff.RegisterDevice(dev)
 	a.Ledger.RegisterDevice(dev)
@@ -173,6 +174,7 @@ func (a *App) RegisterAPI(e *echo.Echo) {
 	a.Intents.RegisterCashier(cashier)
 	a.Catalog.RegisterCashier(cashier)
 	a.Orders.RegisterCashier(cashier)
+	cashier.POST("/kitchen/pairing-codes", a.kitchenPairing)
 
 	a.Identity.RegisterAuth(e.Group("/v1/auth"), identity.CookieSettings{Domain: a.Cfg.CookieDomain, Secure: a.Cfg.Env != "dev"})
 	portal := e.Group("/v1/portal", a.Identity.SessionMiddleware)
@@ -211,6 +213,38 @@ func (a *App) health(e *echo.Echo, role string) {
 		}
 		return c.JSON(http.StatusOK, map[string]string{"status": "ok", "role": role})
 	})
+}
+
+// kitchenGuard keeps a kitchen screen to its own routes: it shows tickets
+// and the menu, and never signs people in or touches money.
+func kitchenGuard(next echo.HandlerFunc) echo.HandlerFunc {
+	return func(c echo.Context) error {
+		dev, ok := access.DeviceFrom(c.Request().Context())
+		if !ok || dev.Mode != "kitchen" {
+			return next(c)
+		}
+		p := c.Path()
+		if p == "/v1/app/me" || p == "/v1/app/menu" || strings.HasPrefix(p, "/v1/app/kitchen/tickets") {
+			return next(c)
+		}
+		return httpx.NewError(http.StatusForbidden, "kitchen_device", "this is a kitchen screen")
+	}
+}
+
+// kitchenPairing lets an owner or manager on the POS set up a kitchen
+// screen for this outlet: it returns a code to enter on the kitchen device.
+func (a *App) kitchenPairing(c echo.Context) error {
+	ctx := c.Request().Context()
+	dev, _ := access.DeviceFrom(ctx)
+	cashier, ok := access.CashierFrom(ctx)
+	if !ok || !cashier.Manages() {
+		return httpx.NewError(http.StatusForbidden, "managers_only", "only owners and managers can add a kitchen screen")
+	}
+	p, err := a.Devices.CreatePairing(ctx, dev.BusinessID, dev.OutletID, "kitchen")
+	if err != nil {
+		return err
+	}
+	return c.JSON(http.StatusCreated, p)
 }
 
 // deviceMe tells the app what it is paired to: names for the header and

@@ -153,6 +153,14 @@ type Order struct {
 	PaidAt        *time.Time `json:"paid_at,omitempty"`
 	Lines         []Line     `json:"lines"`
 	Payments      []Payment  `json:"payments"`
+	Batches       []Batch    `json:"batches"`
+}
+
+// Batch is a kitchen ticket's state, as the cashier sees it.
+type Batch struct {
+	Batch  int        `json:"batch"`
+	Status string     `json:"status"` // new, cooking, ready, served
+	SentAt *time.Time `json:"sent_at,omitempty"`
 }
 
 // Totals computes service and PB1 (SYSTEM_DESIGN 6): service on subtotal
@@ -176,6 +184,9 @@ type NewOrder struct {
 	Note            string        `json:"note"`
 	Discount        int64         `json:"discount"`
 	Lines           []LineRequest `json:"lines"`
+	// SendToKitchen sends the items now (open bill). Otherwise they go to
+	// the kitchen once the order is paid.
+	SendToKitchen bool `json:"send_to_kitchen"`
 }
 
 // Create prices the cart on the server and stores the order, awaiting
@@ -260,8 +271,9 @@ func (s *Service) Create(ctx context.Context, in NewOrder) (Order, error) {
 			in.ClientRequestID, o.ReceiptToken).Scan(&o.CreatedAt); err != nil {
 			return err
 		}
-		if _, err := tx.Exec(ctx, `insert into orders.order_batch (order_id, batch, member_id, client_request_id) values ($1, 1, $2, $3)`,
-			o.ID, cashier.MemberID, in.ClientRequestID); err != nil {
+		if _, err := tx.Exec(ctx, `insert into orders.order_batch (order_id, batch, member_id, client_request_id, sent_at)
+			values ($1, 1, $2, $3, case when $4 then now() end)`,
+			o.ID, cashier.MemberID, in.ClientRequestID, in.SendToKitchen); err != nil {
 			return err
 		}
 		return insertLines(ctx, tx, o.ID, 0, o.Lines)
@@ -398,7 +410,7 @@ func (s *Service) AddLines(ctx context.Context, id string, in AddLines) (Order, 
 		if err := tx.QueryRow(ctx, `select count(*) from orders.order_line where order_id = $1`, id).Scan(&sortFrom); err != nil {
 			return err
 		}
-		if _, err := tx.Exec(ctx, `insert into orders.order_batch (order_id, batch, member_id, client_request_id) values ($1, $2, $3, $4)`,
+		if _, err := tx.Exec(ctx, `insert into orders.order_batch (order_id, batch, member_id, client_request_id, sent_at) values ($1, $2, $3, $4, now())`,
 			id, batch, cashier.MemberID, in.ClientRequestID); err != nil {
 			return err
 		}
@@ -468,6 +480,13 @@ func (s *Service) load(ctx context.Context, q db.Querier, where string, args ...
 	if err != nil {
 		return o, err
 	}
+	rows, err = q.Query(ctx, `select batch, status, sent_at from orders.order_batch where order_id = $1 order by batch`, o.ID)
+	if err != nil {
+		return o, err
+	}
+	if o.Batches, err = pgx.CollectRows(rows, pgx.RowToStructByPos[Batch]); err != nil {
+		return o, err
+	}
 	rows, err = q.Query(ctx, `select method, amount, tendered, change, issuer, created_at from orders.order_payment where order_id = $1 order by created_at`, o.ID)
 	if err != nil {
 		return o, err
@@ -514,7 +533,7 @@ func (s *Service) ListToday(ctx context.Context) ([]Order, error) {
 	}
 	out, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (Order, error) { return scanOrder(r) })
 	for i := range out {
-		out[i].Lines, out[i].Payments = []Line{}, []Payment{}
+		out[i].Lines, out[i].Payments, out[i].Batches = []Line{}, []Payment{}, []Batch{}
 	}
 	return out, err
 }
@@ -583,6 +602,13 @@ func (s *Service) applyPayment(ctx context.Context, tx pgx.Tx, orderID string, a
 			status = case when paid_amount + $2 >= total then 'paid' else status end,
 			paid_at = case when paid_amount + $2 >= total then now() else paid_at end
 		where id = $1`, orderID, amount)
+	if err != nil {
+		return err
+	}
+	// A paid order sends its items to the kitchen (pay first).
+	_, err = tx.Exec(ctx, `
+		update orders.order_batch b set sent_at = now()
+		from orders."order" o where o.id = b.order_id and o.id = $1 and o.status = 'paid' and b.sent_at is null`, orderID)
 	return err
 }
 
