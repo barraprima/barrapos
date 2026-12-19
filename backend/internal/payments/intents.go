@@ -69,6 +69,8 @@ type NewIntent struct {
 	Amount          int64  `json:"amount"`
 	Note            string `json:"note"`
 	ClientRequestID string `json:"client_request_id"`
+	// OrderID links a Pro order (set by the orders module, never by the client).
+	OrderID string `json:"-"`
 }
 
 var errNoDynamic = httpx.NewError(http.StatusServiceUnavailable, "dynamic_qris_unavailable", "dynamic QRIS is not available; use static QRIS or cash")
@@ -122,10 +124,10 @@ func (s *Intents) Create(ctx context.Context, in NewIntent) (Intent, error) {
 	it.QRString, it.QRImageURL = qr.QRString, qr.QRImageURL
 	err = s.pool.QueryRow(ctx, `
 		insert into payments.payment_intent (id, business_id, outlet_id, device_id, member_id, shift_id, provider, provider_ref,
-			amount, note, qr_string, qr_image_url, expires_at, client_request_id, account_id)
-		values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, nullif($15, '')) returning created_at`,
+			amount, note, qr_string, qr_image_url, expires_at, client_request_id, account_id, order_id)
+		values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, nullif($15, ''), nullif($16, '')) returning created_at`,
 		it.ID, dev.BusinessID, dev.OutletID, dev.ID, cashier.MemberID, shiftID, provider, qr.ProviderRef,
-		it.Amount, it.Note, it.QRString, it.QRImageURL, it.ExpiresAt, in.ClientRequestID, accountID).Scan(&it.CreatedAt)
+		it.Amount, it.Note, it.QRString, it.QRImageURL, it.ExpiresAt, in.ClientRequestID, accountID, in.OrderID).Scan(&it.CreatedAt)
 	var pgErr *pgconn.PgError
 	if errors.As(err, &pgErr) && pgErr.Code == "23505" {
 		return s.byClientRequest(ctx, dev.ID, in.ClientRequestID)
@@ -220,13 +222,13 @@ func (s *Intents) RegisterDevice(g *echo.Group) {
 // recordDynamic handles a paid webhook that refers to one of our intents.
 func (w *ProcessWebhookWorker) recordDynamic(ctx context.Context, tx pgx.Tx, provider, accountID, eventID string, pp *PaidPayment) error {
 	var (
-		businessID, outletID, deviceID, memberID, shiftID, note, status string
-		amount                                                          int64
+		businessID, outletID, deviceID, memberID, shiftID, note, status, orderID string
+		amount                                                                   int64
 	)
 	err := tx.QueryRow(ctx, `
-		select business_id, outlet_id, device_id, member_id, shift_id, note, status, amount
+		select business_id, outlet_id, device_id, member_id, shift_id, note, status, amount, coalesce(order_id, '')
 		from payments.payment_intent where id = $1 and provider = $2 and coalesce(account_id, '') = $3 for update`, pp.IntentID, provider, accountID).
-		Scan(&businessID, &outletID, &deviceID, &memberID, &shiftID, &note, &status, &amount)
+		Scan(&businessID, &outletID, &deviceID, &memberID, &shiftID, &note, &status, &amount, &orderID)
 	if db.IsNoRows(err) {
 		logx.Ctx(ctx).Error().Str("intent_id", pp.IntentID).Msg("payment for unknown intent")
 		return w.fail(ctx, tx, eventID, "unknown_intent")
@@ -241,7 +243,7 @@ func (w *ProcessWebhookWorker) recordDynamic(ctx context.Context, tx pgx.Tx, pro
 	ev := contracts.PaymentConfirmed{
 		PaymentID: ids.New("pay"), BusinessID: businessID, OutletID: outletID, AnnounceOutletIDs: []string{outletID},
 		Source: "qris_dynamic", Amount: pp.Amount, Issuer: pp.Issuer, PaidAt: pp.PaidAt.UTC(),
-		IntentID: pp.IntentID, DeviceID: deviceID, MemberID: memberID, ShiftID: shiftID, Note: note,
+		IntentID: pp.IntentID, DeviceID: deviceID, MemberID: memberID, ShiftID: shiftID, Note: note, OrderRef: orderID,
 	}
 	inserted, err := w.insertPayment(ctx, tx, provider, eventID, pp, ev, "")
 	if err != nil || !inserted {

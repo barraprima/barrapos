@@ -35,14 +35,22 @@ type Group struct {
 }
 
 type Outlet struct {
-	ID                string    `json:"id"`
-	BusinessID        string    `json:"business_id"`
-	GroupID           string    `json:"group_id,omitempty"`
-	Name              string    `json:"name"`
-	TimeZone          string    `json:"time_zone"`
-	BusinessDayCutoff string    `json:"business_day_cutoff"`
-	SettlementMode    string    `json:"settlement_mode"`
-	CreatedAt         time.Time `json:"created_at"`
+	ID                string     `json:"id"`
+	BusinessID        string     `json:"business_id"`
+	GroupID           string     `json:"group_id,omitempty"`
+	Name              string     `json:"name"`
+	TimeZone          string     `json:"time_zone"`
+	BusinessDayCutoff string     `json:"business_day_cutoff"`
+	SettlementMode    string     `json:"settlement_mode"`
+	Address           string     `json:"address"`
+	NPWPD             string     `json:"npwpd"`
+	ServiceRateBP     int        `json:"service_rate_bp"`
+	PB1RateBP         int        `json:"pb1_rate_bp"`
+	Plan              string     `json:"plan"`
+	ProTrialUntil     *time.Time `json:"pro_trial_until,omitempty"`
+	// Pro is true on the Pro plan or during the trial.
+	Pro       bool      `json:"pro"`
+	CreatedAt time.Time `json:"created_at"`
 }
 
 // Indonesian time zones only: WIB, WITA, WIT.
@@ -142,12 +150,87 @@ func (s *Service) CreateOutlet(ctx context.Context, businessID string, in NewOut
 	return o, err
 }
 
-const outletCols = `id, business_id, coalesce(group_id, ''), name, time_zone, to_char(business_day_cutoff, 'HH24:MI'), settlement_mode, created_at`
+const outletCols = `id, business_id, coalesce(group_id, ''), name, time_zone, to_char(business_day_cutoff, 'HH24:MI'), settlement_mode,
+	address, npwpd, service_rate_bp, pb1_rate_bp, plan, pro_trial_until, created_at`
 
 func scanOutlet(r pgx.Row) (Outlet, error) {
 	var o Outlet
-	err := r.Scan(&o.ID, &o.BusinessID, &o.GroupID, &o.Name, &o.TimeZone, &o.BusinessDayCutoff, &o.SettlementMode, &o.CreatedAt)
+	err := r.Scan(&o.ID, &o.BusinessID, &o.GroupID, &o.Name, &o.TimeZone, &o.BusinessDayCutoff, &o.SettlementMode,
+		&o.Address, &o.NPWPD, &o.ServiceRateBP, &o.PB1RateBP, &o.Plan, &o.ProTrialUntil, &o.CreatedAt)
+	o.Pro = o.Plan == "pro" || (o.ProTrialUntil != nil && time.Now().Before(*o.ProTrialUntil))
 	return o, err
+}
+
+// OutletUpdate changes an outlet's details. Nil fields are kept.
+type OutletUpdate struct {
+	Name              *string `json:"name"`
+	Address           *string `json:"address"`
+	NPWPD             *string `json:"npwpd"`
+	ServiceRateBP     *int    `json:"service_rate_bp"`
+	PB1RateBP         *int    `json:"pb1_rate_bp"`
+	BusinessDayCutoff *string `json:"business_day_cutoff"`
+}
+
+// UpdateOutlet changes receipt, tax and business-day settings.
+func (s *Service) UpdateOutlet(ctx context.Context, businessID, id string, in OutletUpdate) (Outlet, error) {
+	o, err := s.GetOutlet(ctx, id)
+	if err != nil || o.BusinessID != businessID {
+		return Outlet{}, httpx.ErrNotFound
+	}
+	if in.Name != nil && *in.Name == "" {
+		return Outlet{}, httpx.BadRequest("name is required")
+	}
+	if in.ServiceRateBP != nil && (*in.ServiceRateBP < 0 || *in.ServiceRateBP > 2000) {
+		return Outlet{}, httpx.BadRequest("service_rate_bp must be 0 to 2000")
+	}
+	if in.PB1RateBP != nil && (*in.PB1RateBP < 0 || *in.PB1RateBP > 1000) {
+		return Outlet{}, httpx.BadRequest("pb1_rate_bp must be 0 to 1000")
+	}
+	if in.BusinessDayCutoff != nil && !cutoffRe.MatchString(*in.BusinessDayCutoff) {
+		return Outlet{}, httpx.BadRequest("business_day_cutoff must be HH:MM")
+	}
+	_, err = s.pool.Exec(ctx, `
+		update tenant.outlet set
+			name = coalesce($2, name), address = coalesce($3, address), npwpd = coalesce($4, npwpd),
+			service_rate_bp = coalesce($5, service_rate_bp), pb1_rate_bp = coalesce($6, pb1_rate_bp),
+			business_day_cutoff = coalesce($7::time, business_day_cutoff)
+		where id = $1`, id, in.Name, in.Address, in.NPWPD, in.ServiceRateBP, in.PB1RateBP, in.BusinessDayCutoff)
+	if err != nil {
+		return Outlet{}, err
+	}
+	return s.GetOutlet(ctx, id)
+}
+
+// ProTrialDays is the free Pro trial per outlet.
+const ProTrialDays = 30
+
+// StartProTrial gives an outlet 30 days of Pro, once.
+func (s *Service) StartProTrial(ctx context.Context, businessID, id string) (Outlet, error) {
+	tag, err := s.pool.Exec(ctx, `update tenant.outlet set pro_trial_until = now() + make_interval(days => $3)
+		where id = $1 and business_id = $2 and plan = 'basic' and pro_trial_until is null`, id, businessID, ProTrialDays)
+	if err != nil {
+		return Outlet{}, err
+	}
+	if tag.RowsAffected() == 0 {
+		o, err := s.GetOutlet(ctx, id)
+		if err != nil || o.BusinessID != businessID {
+			return Outlet{}, httpx.ErrNotFound
+		}
+		return Outlet{}, httpx.NewError(http.StatusConflict, "trial_used", "this outlet already used its Pro trial or is on Pro")
+	}
+	return s.GetOutlet(ctx, id)
+}
+
+// SetPlan is used by our team (billing comes later).
+func (s *Service) SetPlan(ctx context.Context, id, plan string) error {
+	if plan != "basic" && plan != "pro" {
+		return httpx.BadRequest("plan must be basic or pro")
+	}
+	tag, err := s.pool.Exec(ctx, `update tenant.outlet set plan = $2 where id = $1`, id, plan)
+	if err == nil && tag.RowsAffected() == 0 {
+		return httpx.ErrNotFound
+	}
+	return err
 }
 
 // GetOutlet is used by other modules through their own small interfaces.

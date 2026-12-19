@@ -14,10 +14,12 @@ import (
 	"github.com/labstack/echo/v4/middleware"
 	"github.com/riverqueue/river"
 
+	"github.com/barraprima/barrapos/backend/internal/catalog"
 	"github.com/barraprima/barrapos/backend/internal/contracts"
 	"github.com/barraprima/barrapos/backend/internal/device"
 	"github.com/barraprima/barrapos/backend/internal/identity"
 	"github.com/barraprima/barrapos/backend/internal/ledger"
+	"github.com/barraprima/barrapos/backend/internal/orders"
 	"github.com/barraprima/barrapos/backend/internal/payments"
 	"github.com/barraprima/barrapos/backend/internal/platform/access"
 	"github.com/barraprima/barrapos/backend/internal/platform/config"
@@ -39,6 +41,8 @@ type App struct {
 	Tenant    *tenant.Service
 	Identity  *identity.Service
 	Staff     *staff.Service
+	Catalog   *catalog.Service
+	Orders    *orders.Service
 	Ledger    *ledger.Service
 	Devices   *device.Service
 	Providers payments.Registry
@@ -88,6 +92,7 @@ func Build(cfg config.Config, pool *pgxpool.Pool, runJobs bool, opts Options) (*
 
 	workers := river.NewWorkers()
 	a.Staff = staff.NewService(pool)
+	a.Catalog = catalog.NewService(pool, outlets)
 	a.Ledger = ledger.NewService(pool, a.Tenant, a.Staff)
 	a.Staff.SetCashTotals(a.Ledger)
 	a.Staff.SetLoginDeps(deviceRegistrar{a.Devices}, accountsAdapter{a.Identity}, outletAdapter{a.Tenant})
@@ -100,6 +105,9 @@ func Build(cfg config.Config, pool *pgxpool.Pool, runJobs bool, opts Options) (*
 	// transaction: ledger records it, push queues the announcement.
 	onPaid := func(ctx context.Context, tx pgx.Tx, e contracts.PaymentConfirmed) error {
 		if err := a.Ledger.OnPaymentConfirmed(ctx, tx, e); err != nil {
+			return err
+		}
+		if err := a.Orders.OnPaymentConfirmed(ctx, tx, e); err != nil {
 			return err
 		}
 		return push.OnPaymentConfirmed(a.Queue)(ctx, tx, e)
@@ -126,6 +134,7 @@ func Build(cfg config.Config, pool *pgxpool.Pool, runJobs bool, opts Options) (*
 		fallback = "sandbox"
 	}
 	a.Intents = payments.NewIntents(pool, a.Providers, a.Accounts, getQueue, fallback, a.Staff, cfg.IntentTTL)
+	a.Orders = orders.NewService(pool, menuAdapter{a.Catalog}, outletAdapter{a.Tenant}, intentAdapter{a.Intents}, cashAdapter{a.Ledger})
 	a.Gateway = push.NewGateway(pool, deviceAdapter{a.Devices}, a.Devices, push.NewPGBroker(pool))
 	return a, nil
 }
@@ -155,10 +164,14 @@ func (a *App) RegisterAPI(e *echo.Echo) {
 	a.Staff.RegisterDevice(dev)
 	a.Ledger.RegisterDevice(dev)
 	a.Intents.RegisterDevice(dev)
+	a.Catalog.RegisterDevice(dev)
+	a.Orders.RegisterDevice(dev)
 	cashier := dev.Group("", a.Staff.CashierMiddleware)
 	a.Staff.RegisterCashier(cashier)
 	a.Ledger.RegisterCashier(cashier)
 	a.Intents.RegisterCashier(cashier)
+	a.Catalog.RegisterCashier(cashier)
+	a.Orders.RegisterCashier(cashier)
 
 	a.Identity.RegisterAuth(e.Group("/v1/auth"), identity.CookieSettings{Domain: a.Cfg.CookieDomain, Secure: a.Cfg.Env != "dev"})
 	portal := e.Group("/v1/portal", a.Identity.SessionMiddleware)
@@ -171,6 +184,7 @@ func (a *App) RegisterAPI(e *echo.Echo) {
 	payments.RegisterStatus(biz, a.Accounts, a.StaticQRs)
 	a.Staff.RegisterBusiness(biz)
 	a.Ledger.RegisterBusiness(biz)
+	a.Catalog.RegisterBusiness(biz)
 
 	ops := e.Group("/v1/ops", a.opsAuth)
 	a.Tenant.RegisterOps(ops)
@@ -217,6 +231,8 @@ func (a *App) deviceMe(c echo.Context) error {
 	return c.JSON(http.StatusOK, map[string]any{
 		"device_id": dev.ID, "device_name": name, "mode": dev.Mode,
 		"outlet_id": out.ID, "outlet_name": out.Name, "time_zone": out.TimeZone,
+		"address": out.Address, "npwpd": out.NPWPD, "service_rate_bp": out.ServiceRateBP, "pb1_rate_bp": out.PB1RateBP,
+		"plan": out.Plan, "pro": out.Pro, "pro_trial_until": out.ProTrialUntil,
 		"business_id": biz.ID, "business_name": biz.Name,
 	})
 }
@@ -262,6 +278,11 @@ func (o outletAdapter) LookupOutlet(ctx context.Context, id string) (device.Outl
 func (o outletAdapter) LookupPaymentOutlet(ctx context.Context, id string) (payments.Outlet, error) {
 	out, err := o.t.GetOutlet(ctx, id)
 	return payments.Outlet{ID: out.ID, BusinessID: out.BusinessID, SettlementMode: out.SettlementMode}, err
+}
+
+func (o outletAdapter) OutletBusiness(ctx context.Context, id string) (string, error) {
+	out, err := o.t.GetOutlet(ctx, id)
+	return out.BusinessID, err
 }
 
 func (o outletAdapter) OutletLabel(ctx context.Context, id string) (string, error) {
@@ -315,3 +336,42 @@ func (d deviceAdapter) AuthenticateDevice(ctx context.Context, token string) (pu
 }
 
 var _ push.HealthSink = (*device.Service)(nil)
+
+type menuAdapter struct{ c *catalog.Service }
+
+func (m menuAdapter) Price(ctx context.Context, businessID, outletID string, lines []orders.LineRequest) ([]orders.PricedLine, error) {
+	req := make([]catalog.LineRequest, len(lines))
+	for i, l := range lines {
+		req[i] = catalog.LineRequest(l)
+	}
+	priced, err := m.c.Price(ctx, businessID, outletID, req)
+	out := make([]orders.PricedLine, len(priced))
+	for i, p := range priced {
+		opts := make([]orders.Option, len(p.Options))
+		for j, o := range p.Options {
+			opts[j] = orders.Option(o)
+		}
+		out[i] = orders.PricedLine{ItemID: p.ItemID, Name: p.Name, UnitPrice: p.UnitPrice, Qty: p.Qty, Options: opts, Note: p.Note, LineTotal: p.LineTotal}
+	}
+	return out, err
+}
+
+func (o outletAdapter) OutletInfo(ctx context.Context, id string) (orders.OutletInfo, error) {
+	out, err := o.t.GetOutlet(ctx, id)
+	return orders.OutletInfo{Name: out.Name, Address: out.Address, NPWPD: out.NPWPD, ServiceRateBP: out.ServiceRateBP,
+		PB1RateBP: out.PB1RateBP, Pro: out.Pro, TimeZone: out.TimeZone, Cutoff: out.BusinessDayCutoff}, err
+}
+
+type intentAdapter struct{ i *payments.Intents }
+
+func (a intentAdapter) CreateOrderQRIS(ctx context.Context, orderID string, amount int64, note, crid string) (orders.QRIS, error) {
+	it, err := a.i.Create(ctx, payments.NewIntent{Amount: amount, Note: note, ClientRequestID: crid, OrderID: orderID})
+	return orders.QRIS{IntentID: it.ID, QRString: it.QRString, QRImageURL: it.QRImageURL, Status: it.Status, ExpiresAt: it.ExpiresAt}, err
+}
+
+type cashAdapter struct{ l *ledger.Service }
+
+func (a cashAdapter) RecordCash(ctx context.Context, amount int64, note, crid string) (string, error) {
+	e, err := a.l.RecordCashSale(ctx, ledger.CashSale{Amount: amount, Note: note, ClientRequestID: crid})
+	return e.ID, err
+}

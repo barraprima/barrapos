@@ -38,3 +38,9 @@ func InTx(ctx context.Context, pool *pgxpool.Pool, fn func(pgx.Tx) error) error 
 
 // IsNoRows reports whether err means "no rows".
 func IsNoRows(err error) bool { return errors.Is(err, pgx.ErrNoRows) }
+
+// Querier is a pool or a transaction.
+type Querier interface {
+	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
+	Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error)
+}

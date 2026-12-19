@@ -11,6 +11,18 @@ import (
 
 // RegisterOps adds internal ops routes. They sit behind ops auth.
 func (s *Service) RegisterOps(g *echo.Group) {
+	g.PUT("/outlets/:outlet_id/plan", func(c echo.Context) error {
+		var in struct {
+			Plan string `json:"plan"`
+		}
+		if err := c.Bind(&in); err != nil {
+			return httpx.BadRequest("invalid JSON body")
+		}
+		if err := s.SetPlan(c.Request().Context(), c.Param("outlet_id"), in.Plan); err != nil {
+			return err
+		}
+		return c.NoContent(http.StatusNoContent)
+	})
 	g.POST("/businesses", func(c echo.Context) error {
 		var in NewBusiness
 		if err := c.Bind(&in); err != nil {
@@ -94,6 +106,39 @@ func (s *Service) RegisterBusiness(g *echo.Group) {
 			return err
 		}
 		return c.JSON(http.StatusCreated, o)
+	})
+	g.PATCH("/outlets/:outlet_id", func(c echo.Context) error {
+		ctx := c.Request().Context()
+		sc, err := access.RequireOutlet(ctx, c.Param("outlet_id"))
+		if err != nil {
+			return err
+		}
+		var in OutletUpdate
+		if err := c.Bind(&in); err != nil {
+			return httpx.BadRequest("invalid JSON body")
+		}
+		// Managers may edit receipt details of their outlet; the name and
+		// business day are owner/admin decisions.
+		if !sc.IsAdmin() && (in.Name != nil || in.BusinessDayCutoff != nil) {
+			return access.ErrForbidden
+		}
+		o, err := s.UpdateOutlet(ctx, sc.BusinessID, c.Param("outlet_id"), in)
+		if err != nil {
+			return err
+		}
+		return c.JSON(http.StatusOK, o)
+	})
+	g.POST("/outlets/:outlet_id/pro-trial", func(c echo.Context) error {
+		ctx := c.Request().Context()
+		sc, err := access.RequireAdmin(ctx)
+		if err != nil {
+			return err
+		}
+		o, err := s.StartProTrial(ctx, sc.BusinessID, c.Param("outlet_id"))
+		if err != nil {
+			return err
+		}
+		return c.JSON(http.StatusOK, o)
 	})
 	g.PUT("/outlets/:outlet_id/group", func(c echo.Context) error {
 		ctx := c.Request().Context()

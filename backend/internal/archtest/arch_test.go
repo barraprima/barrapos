@@ -18,6 +18,8 @@ const modulePath = "github.com/barraprima/barrapos/backend/internal/"
 // module -> its Postgres schema
 var modules = map[string]string{
 	"tenant":   "tenant",
+	"catalog":  "catalog",
+	"orders":   "orders",
 	"device":   "device",
 	"payments": "payments",
 	"push":     "push",
@@ -45,7 +47,7 @@ func TestModulesDoNotImportEachOther(t *testing.T) {
 	}
 }
 
-var schemaRef = regexp.MustCompile(`\b(tenant|device|payments|push|identity|staff|ledger)\.[a-z_]+\b`)
+var schemaRef = regexp.MustCompile(`\b(tenant|device|payments|push|identity|staff|ledger|catalog|orders)\.[a-z_]+\b`)
 
 func TestSQLTouchesOnlyOwnSchema(t *testing.T) {
 	for mod, schema := range modules {
