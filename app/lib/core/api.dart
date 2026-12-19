@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 
@@ -75,17 +76,26 @@ class Api {
     }
   }
 
+  @visibleForTesting
+  static Map<String, dynamic> decodeForTest(http.Response r) => _decode(r);
+
   static Map<String, dynamic> _decode(http.Response r) {
-    final body = r.body.isEmpty ? <String, dynamic>{} : jsonDecode(r.body);
+    Object? body;
+    try {
+      body = r.body.isEmpty ? <String, dynamic>{} : jsonDecode(r.body);
+    } on FormatException {
+      body = <String, dynamic>{}; // e.g. an HTML page from the proxy
+    }
     if (r.statusCode >= 200 && r.statusCode < 300) {
       return body is Map<String, dynamic> ? body : {'items': body};
     }
-    final m = body is Map ? body : {};
+    // Errors are {"error": {"code", "message"}, "request_id"}.
+    final m = body is Map && body['error'] is Map ? body['error'] as Map : (body is Map ? body : {});
     throw ApiError(
       r.statusCode,
       '${m['code'] ?? 'error'}',
       '${m['message'] ?? 'HTTP ${r.statusCode}'}',
-      r.headers['x-request-id'] ?? '',
+      '${(body is Map ? body['request_id'] : null) ?? r.headers['x-request-id'] ?? ''}',
     );
   }
 }

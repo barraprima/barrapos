@@ -162,10 +162,13 @@ String _friendly(ApiError e) {
       return 'Buka shift dulu.';
     case 'dynamic_qris_unavailable':
       return 'QRIS dinamis belum tersedia. Pakai QRIS stiker atau tunai.';
-    case 'invalid_code':
     case 'not_found':
-      return 'Kode tidak ditemukan atau sudah kedaluwarsa.';
+      return 'Data tidak ditemukan.';
   }
+  if (e.message.contains('pairing code')) {
+    return 'Kode salah, sudah dipakai, atau kedaluwarsa. Minta kode baru di portal.';
+  }
+  if (e.status >= 500) return 'Server sedang bermasalah. Coba lagi sebentar. (${e.requestId})';
   return e.message;
 }
 

@@ -33,13 +33,20 @@ void main() {
 
   test('device checks flag what silences the phone', () {
     final good = {
-      'volume_pct': 80, 'dnd': false, 'battery_opt_ignored': true, 'notifications_enabled': true,
-      'bluetooth_audio': false, 'manufacturer': 'Google',
+      'volume_pct': 80,
+      'dnd': false,
+      'battery_opt_ignored': true,
+      'notifications_enabled': true,
+      'bluetooth_audio': false,
+      'manufacturer': 'Google',
     };
     expect(healthIssues(good, 'connected'), isEmpty);
     final bad = {...good, 'volume_pct': 10, 'battery_opt_ignored': false};
-    expect(healthIssues(bad, 'offline').map((c) => c.title),
-        ['Terhubung ke server', 'Volume media', 'Optimasi baterai']);
+    expect(healthIssues(bad, 'offline').map((c) => c.title), [
+      'Terhubung ke server',
+      'Volume media',
+      'Optimasi baterai',
+    ]);
     expect(healthChecks({...good, 'manufacturer': 'Xiaomi'}, 'connected').last.title, 'Autostart (Xiaomi)');
   });
 }
