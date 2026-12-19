@@ -86,6 +86,9 @@ func (s *Service) PeopleAt(ctx context.Context, businessID, outletID string) ([]
 		if name == "" {
 			name = m.Email
 		}
+		if name == "" {
+			name = m.Phone
+		}
 		out = append(out, Person{UserID: m.UserID, Name: name, Role: m.Role, HasPIN: has})
 	}
 	return out, nil
