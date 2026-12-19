@@ -1,0 +1,33 @@
+name: deploy
+
+# Deploys main to the Lightsail server after the backend tests pass.
+# Secrets: DEPLOY_HOST (server IP), DEPLOY_SSH_KEY (~/.ssh/barrapos_deploy),
+# DEPLOY_KNOWN_HOSTS (ssh-keyscan of the server).
+on:
+  workflow_run:
+    workflows: [backend]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+concurrency: { group: deploy, cancel-in-progress: false }
+
+jobs:
+  deploy:
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+      - uses: docker/setup-buildx-action@v3
+      - name: ssh key
+        run: |
+          install -d -m 700 ~/.ssh
+          echo "${{ secrets.DEPLOY_SSH_KEY }}" > ~/.ssh/id_ed25519 && chmod 600 ~/.ssh/id_ed25519
+          echo "${{ secrets.DEPLOY_KNOWN_HOSTS }}" > ~/.ssh/known_hosts
+      - name: ship
+        run: deploy/ship.sh deploy@${{ secrets.DEPLOY_HOST }}
+      - name: smoke
+        run: curl -fsS https://api.barraprima.com/healthz

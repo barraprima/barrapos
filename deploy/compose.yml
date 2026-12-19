@@ -1,0 +1,70 @@
+# Production stack on the Lightsail server (/opt/barrapos). The image is
+# loaded by ship.sh; secrets come from /etc/barrapos/env (root:deploy 0640).
+#
+#   BARRAPOS_TAG=<git sha> docker compose run --rm migrate
+#   BARRAPOS_TAG=<git sha> docker compose up -d --wait
+x-app: &app
+  image: barrapos:${BARRAPOS_TAG:?set BARRAPOS_TAG}
+  env_file: /etc/barrapos/env
+  restart: unless-stopped
+  logging:
+    driver: json-file
+    options: { max-size: "20m", max-file: "5" }
+
+services:
+  caddy:
+    image: caddy:2.8-alpine
+    restart: unless-stopped
+    ports: ["80:80", "443:443", "443:443/udp"]
+    environment:
+      # From /opt/barrapos/.env (not secret); keeps app secrets out of Caddy.
+      BARRAPOS_DOMAIN: ${BARRAPOS_DOMAIN:?set BARRAPOS_DOMAIN in /opt/barrapos/.env}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on: [api, ingress, push]
+    logging:
+      driver: json-file
+      options: { max-size: "20m", max-file: "5" }
+
+  migrate:
+    <<: *app
+    command: ["migrate"]
+    restart: "no"
+    profiles: [migrate]
+
+  ingress:
+    <<: *app
+    command: ["ingress"]
+    healthcheck: &health
+      test: ["CMD", "/barrapos", "healthcheck", "http://127.0.0.1:8081/healthz"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+  api:
+    <<: *app
+    command: ["api"]
+    healthcheck:
+      <<: *health
+      test: ["CMD", "/barrapos", "healthcheck", "http://127.0.0.1:8080/healthz"]
+
+  push:
+    <<: *app
+    command: ["push"]
+    healthcheck:
+      <<: *health
+      test: ["CMD", "/barrapos", "healthcheck", "http://127.0.0.1:8082/healthz"]
+
+  worker:
+    <<: *app
+    command: ["worker"]
+    healthcheck:
+      <<: *health
+      test: ["CMD", "/barrapos", "healthcheck", "http://127.0.0.1:8083/healthz"]
+
+volumes:
+  caddy_data:
+  caddy_config:

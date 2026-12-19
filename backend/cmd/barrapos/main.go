@@ -7,6 +7,8 @@
 //	barrapos push      device WebSocket gateway       (default :8082)
 //	barrapos worker    background jobs                (health on :8083)
 //	barrapos all       every role in one process (local development)
+//	barrapos healthcheck URL   exit 0 if URL answers 2xx (Docker HEALTHCHECK;
+//	                           the distroless image has no curl)
 //
 // Dev tools:
 //
@@ -61,6 +63,8 @@ func main() {
 		err = devWebhook(ctx, os.Args[2:])
 	case "dev-device":
 		err = devDevice(ctx, os.Args[2:])
+	case "healthcheck":
+		err = healthcheck(os.Args[2:])
 	default:
 		err = run(ctx, role)
 	}
@@ -235,4 +239,20 @@ func devDevice(ctx context.Context, args []string) error {
 			_ = ws.Write(ctx, websocket.MessageText, ack)
 		}
 	}
+}
+
+func healthcheck(args []string) error {
+	if len(args) != 1 {
+		return errors.New("usage: barrapos healthcheck URL")
+	}
+	c := &http.Client{Timeout: 3 * time.Second}
+	resp, err := c.Get(args[0])
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode/100 != 2 {
+		return fmt.Errorf("health: status %d", resp.StatusCode)
+	}
+	return nil
 }

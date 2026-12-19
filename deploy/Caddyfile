@@ -1,0 +1,25 @@
+# One public host for the whole backend. Caddy gets and renews the TLS
+# certificate itself (Let's Encrypt), so port 80 must stay open.
+{$BARRAPOS_DOMAIN} {
+	encode zstd gzip
+
+	# Aggregator webhooks (Midtrans notification URL).
+	handle /hooks/* {
+		reverse_proxy ingress:8081
+	}
+
+	# Device WebSocket gateway. Phones ping every 25 s, under the 100 s
+	# idle limit of the Cloudflare proxy if it is turned on later.
+	handle /v1/ws {
+		reverse_proxy push:8082
+	}
+
+	handle {
+		reverse_proxy api:8080
+	}
+
+	log {
+		output stdout
+		format json
+	}
+}
