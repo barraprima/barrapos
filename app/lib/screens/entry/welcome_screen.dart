@@ -53,21 +53,24 @@ class WelcomeScreen extends StatelessWidget {
   }
 }
 
-/// The BarraPOS mark: an ink tile with the orange sound wave.
+/// The BarraPOS mark and name.
 class BrandMark extends StatelessWidget {
   const BrandMark({super.key, this.size = 56});
   final double size;
   @override
   Widget build(BuildContext context) => Row(
     children: [
-      Container(
-        width: size,
-        height: size,
-        decoration: BoxDecoration(color: C.ink, borderRadius: BorderRadius.circular(size * .28)),
-        child: Icon(Icons.graphic_eq_rounded, color: C.accent, size: size * .58),
-      ),
+      Image.asset('assets/brand/mark.png', height: size, filterQuality: FilterQuality.medium),
       const SizedBox(width: 12),
-      const Text('BarraPOS', style: TextStyle(fontFamily: display, fontSize: 24, fontWeight: FontWeight.w800)),
+      const Text.rich(
+        TextSpan(
+          children: [
+            TextSpan(text: 'Barra', style: TextStyle(color: C.brandNavy)),
+            TextSpan(text: 'POS', style: TextStyle(color: C.brandCyan)),
+          ],
+        ),
+        style: TextStyle(fontFamily: display, fontSize: 26, fontWeight: FontWeight.w800),
+      ),
     ],
   );
 }

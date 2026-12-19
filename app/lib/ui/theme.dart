@@ -20,6 +20,10 @@ class C {
   static const problem = Color(0xFFB42318);
   static const problemSoft = Color(0xFFFDECEA);
 
+  // Logo colours (wordmark), for the logo only.
+  static const brandNavy = Color(0xFF142946);
+  static const brandCyan = Color(0xFF05B3D8);
+
   // v1 names, kept while screens move to the v2 names.
   static const blue = accent;
   static const blueSoft = accentSoft;

@@ -97,10 +97,11 @@ class HomeShellState extends State<HomeShell> {
                       children: [
                         const SizedBox(height: 16),
                         Container(
-                          width: 44,
-                          height: 44,
-                          decoration: BoxDecoration(color: C.accent, borderRadius: BorderRadius.circular(12)),
-                          child: const Icon(Icons.graphic_eq_rounded, color: Colors.white),
+                          width: 48,
+                          height: 48,
+                          padding: const EdgeInsets.all(6),
+                          decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(12)),
+                          child: Image.asset('assets/brand/mark.png'),
                         ),
                         const SizedBox(height: 24),
                         for (final (i, t) in tabs.indexed)
