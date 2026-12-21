@@ -68,7 +68,9 @@ func (f *fakeMidtrans) wasCancelled(orderID string, wait time.Duration) bool {
 	return false
 }
 
-// midtransNotify posts a Midtrans notification for an account.
+// midtransNotify posts a Midtrans notification for merchant G123. With an
+// account id it uses the old per-account URL; without, the one shared URL
+// (the account is found from the order id or the merchant).
 func (e *env) midtransNotify(accountID, key, orderID, txID, status, amount, crossRef string) (int, map[string]any) {
 	e.t.Helper()
 	code := map[string]string{"settlement": "200", "pending": "201", "expire": "202"}[status]
@@ -77,10 +79,14 @@ func (e *env) midtransNotify(accountID, key, orderID, txID, status, amount, cros
 		"transaction_status": status, "payment_type": "qris", "issuer": "dana", "acquirer": "gopay",
 		"transaction_time":            time.Now().In(time.FixedZone("WIB", 7*3600)).Format("2006-01-02 15:04:05"),
 		"settlement_time":             time.Now().In(time.FixedZone("WIB", 7*3600)).Format("2006-01-02 15:04:05"),
-		"merchant_cross_reference_id": crossRef, "fraud_status": "accept",
+		"merchant_cross_reference_id": crossRef, "fraud_status": "accept", "merchant_id": "G123",
 		"signature_key": payments.MidtransSignature(orderID, code, amount, key),
 	})
-	resp, err := http.Post(e.ingress.URL+"/hooks/midtrans/"+accountID+"/payment", "application/json", bytes.NewReader(body))
+	url := e.ingress.URL + "/hooks/midtrans/payment"
+	if accountID != "" {
+		url = e.ingress.URL + "/hooks/midtrans/" + accountID + "/payment"
+	}
+	resp, err := http.Post(url, "application/json", bytes.NewReader(body))
 	if err != nil {
 		e.t.Fatal(err)
 	}
@@ -106,7 +112,7 @@ func TestMidtrans(t *testing.T) {
 	e.opsCall(http.MethodPost, "/businesses/"+biz+"/payment-accounts", map[string]string{"provider": "midtrans", "environment": "sandbox", "server_key": "SB-Mid-server-wrong-key"}, http.StatusUnprocessableEntity)
 	acct := e.opsCall(http.MethodPost, "/businesses/"+biz+"/payment-accounts", map[string]string{"provider": "midtrans", "environment": "sandbox", "merchant_id": "G123", "server_key": midtransKey}, http.StatusCreated)
 	accountID := acct["id"].(string)
-	if acct["notification_url"] != "https://hooks.barrapos.test/hooks/midtrans/"+accountID+"/payment" || acct["key_hint"] != "…0001" || acct["server_key"] != nil {
+	if acct["notification_url"] != "https://hooks.barrapos.test/hooks/midtrans/payment" || acct["key_hint"] != "…0001" || acct["server_key"] != nil {
 		t.Fatalf("account %v", acct)
 	}
 	e.opsCall(http.MethodPost, "/businesses/"+biz+"/payment-accounts", map[string]string{"provider": "midtrans", "environment": "sandbox", "server_key": midtransKey}, http.StatusConflict)
@@ -132,7 +138,7 @@ func TestMidtrans(t *testing.T) {
 		if code, out := e.midtransNotify(accountID, midtransKey, id, "mt-"+id, "pending", "25000.00", ""); code != http.StatusOK {
 			t.Fatalf("pending notification: %d %v", code, out)
 		}
-		if code, out := e.midtransNotify(accountID, midtransKey, id, "mt-"+id, "settlement", "25000.00", ""); code != http.StatusOK || out["status"] != "accepted" {
+		if code, out := e.midtransNotify("", midtransKey, id, "mt-"+id, "settlement", "25000.00", ""); code != http.StatusOK || out["status"] != "accepted" {
 			t.Fatalf("settlement notification: %d %v", code, out)
 		}
 		d := phone.delivery(5 * time.Second)
@@ -173,7 +179,7 @@ func TestMidtrans(t *testing.T) {
 
 	t.Run("static QRIS settlement announces on the QR's outlet", func(t *testing.T) {
 		e.opsCall(http.MethodPost, "/businesses/"+biz+"/static-qrs", map[string]any{"account_id": accountID, "provider_qr_ref": "KASIR-1", "scope": "outlet", "outlet_id": tebet}, http.StatusCreated)
-		e.midtransNotify(accountID, midtransSig, "GP-STATIC-1", "mt-static-1", "settlement", "15000.00", "KASIR-1")
+		e.midtransNotify("", midtransSig, "GP-STATIC-1", "mt-static-1", "settlement", "15000.00", "KASIR-1")
 		d := phone.delivery(5 * time.Second)
 		if d["method"] != "qris_static" || d["amount"].(float64) != 15000 {
 			t.Fatalf("delivery %v", d)

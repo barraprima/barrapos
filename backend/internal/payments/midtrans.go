@@ -43,8 +43,8 @@ type Midtrans struct {
 	// BaseURL overrides the API host (tests). Empty = by environment.
 	BaseURL string
 	// HookBaseURL is our public ingress URL, e.g. https://hooks.barrapos.id.
-	// When set, dynamic charges carry X-Append-Notification so payments
-	// reach us even before the dashboard URL is configured.
+	// When set, dynamic charges carry X-Override-Notification with our one
+	// webhook URL, so payments reach us even before the dashboard URL is set.
 	HookBaseURL string
 	// Acquirer for dynamic QRIS: "gopay" (default) or "airpay shopee".
 	Acquirer string
@@ -62,9 +62,19 @@ var wib = time.FixedZone("WIB", 7*3600)
 func (Midtrans) Name() string       { return "midtrans" }
 func (Midtrans) NeedsAccount() bool { return true }
 
-// WebhookURL is the notification URL the owner sets in Midtrans.
-func (m Midtrans) WebhookURL(accountID string) string {
-	return strings.TrimRight(m.HookBaseURL, "/") + "/hooks/midtrans/" + accountID + "/payment"
+// WebhookURL is the one notification URL for every Midtrans account, set
+// in each merchant's dashboard. The account is found from the
+// notification itself (see WebhookAccountHint).
+func (m Midtrans) WebhookURL(string) string {
+	return strings.TrimRight(m.HookBaseURL, "/") + "/hooks/midtrans/payment"
+}
+
+// WebhookAccountHint returns what identifies the account in a
+// notification: the merchant and our order id (the payment intent).
+func (Midtrans) WebhookAccountHint(body []byte) (merchantID, orderID string) {
+	var n midtransNotification
+	_ = json.Unmarshal(body, &n)
+	return n.MerchantID, n.OrderID
 }
 
 func (m Midtrans) base(c *Credentials) string {
@@ -259,7 +269,7 @@ func (m Midtrans) CreateDynamicQR(ctx context.Context, c *Credentials, r Dynamic
 	}
 	h := http.Header{}
 	if m.HookBaseURL != "" {
-		h.Set("X-Append-Notification", m.WebhookURL(c.AccountID))
+		h.Set("X-Override-Notification", m.WebhookURL(c.AccountID))
 	}
 	var out struct {
 		TransactionID string `json:"transaction_id"`

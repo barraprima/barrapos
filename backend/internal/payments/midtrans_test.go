@@ -84,7 +84,7 @@ func TestMidtransAPI(t *testing.T) {
 		switch {
 		case r.Method == http.MethodPost && r.URL.Path == "/v2/charge":
 			_ = json.NewDecoder(r.Body).Decode(&charge)
-			appendHeader = r.Header.Get("X-Append-Notification")
+			appendHeader = r.Header.Get("X-Override-Notification")
 			_, _ = io.WriteString(w, `{"status_code":"201","transaction_id":"tx-1","transaction_status":"pending",
 				"actions":[{"name":"generate-qr-code","method":"GET","url":"https://api.sandbox.midtrans.com/v2/qris/tx-1/qr-code"}]}`)
 		case r.URL.Path == "/v2/pin_denied/cancel":
@@ -113,8 +113,8 @@ func TestMidtransAPI(t *testing.T) {
 	if charge["payment_type"] != "qris" || td["order_id"] != "pin_1" || td["gross_amount"].(float64) != 25000 || exp["expiry_duration"].(float64) != 5 {
 		t.Fatalf("charge body %v", charge)
 	}
-	if appendHeader != "https://hooks.example/hooks/midtrans/pac_1/payment" {
-		t.Fatalf("X-Append-Notification %q", appendHeader)
+	if appendHeader != "https://hooks.example/hooks/midtrans/payment" {
+		t.Fatalf("X-Override-Notification %q", appendHeader)
 	}
 	if err := m.CheckKeys(ctx, creds); err != nil {
 		t.Fatalf("valid key rejected: %v", err)
