@@ -130,8 +130,11 @@ func Build(cfg config.Config, pool *pgxpool.Pool, runJobs bool, opts Options) (*
 	}
 	a.Queue = q
 	a.Ingress = payments.NewIngress(pool, q, a.Providers, a.Accounts)
-	fallback := "" // production: no connected account, no dynamic QRIS
-	if cfg.Env != "prod" {
+	// Without a connected payment account there is no dynamic QRIS
+	// (staging and production alike): the app says QRIS is being set up.
+	// Only local development falls back to the fake sandbox provider.
+	fallback := ""
+	if cfg.Env == "dev" {
 		fallback = "sandbox"
 	}
 	a.Intents = payments.NewIntents(pool, a.Providers, a.Accounts, getQueue, fallback, a.Staff, cfg.IntentTTL)

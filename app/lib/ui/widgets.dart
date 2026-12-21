@@ -319,7 +319,7 @@ String _friendly(ApiError e) {
     case 'no_open_shift':
       return 'Buka shift dulu.';
     case 'dynamic_qris_unavailable':
-      return 'QRIS dinamis belum tersedia. Pakai QRIS stiker atau tunai.';
+      return 'QRIS untuk usaha ini belum aktif. Tim BarraPOS sedang menyiapkannya. Sementara itu terima tunai.';
     case 'not_found':
       return 'Data tidak ditemukan.';
   }
