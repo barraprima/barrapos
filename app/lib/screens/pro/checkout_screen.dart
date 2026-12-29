@@ -31,7 +31,18 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
     if (line.custom) return true;
     final id = line.item['id'];
     final current = s.menu?.items.where((i) => i['id'] == id).firstOrNull ?? line.item;
-    final limit = current['sellable'] as int?;
+    final limit =
+        (current['has_choice_inventory'] == true ? (current['stock']?['quantity']) : current['sellable']) as int?;
+    for (final g in current['option_groups'] as List? ?? []) {
+      for (final o in g['options'] as List) {
+        if (o['sellable'] != null &&
+            line.options.any((v) => v['id'] == o['id']) &&
+            cart.optionQty(o['id']) >= o['sellable']) {
+          return false;
+        }
+      }
+    }
+    if ((Cart.remainingCombination(current, line.options, cart) ?? 1) <= 0) return false;
     return limit == null || cart.qtyOf(id) < limit;
   }
 

@@ -1,4 +1,6 @@
 import 'package:barrapos/core/api.dart';
+import 'package:barrapos/core/cart.dart';
+import 'package:barrapos/screens/pro/option_sheet.dart';
 import 'package:barrapos/core/session.dart';
 import 'package:barrapos/screens/pro/inventory_screen.dart';
 import 'package:barrapos/ui/theme.dart';
@@ -13,7 +15,21 @@ class _Api extends Api {
     if (path.endsWith('/ing')) return {'movements': []};
     return {
       'items': [
-        {'name': 'Latte', 'id': 'latte', 'sellable': 2},
+        {
+          'name': 'Latte',
+          'id': 'latte',
+          'sellable': 2,
+          'option_groups': [
+            {
+              'name': 'Ukuran',
+              'min_select': 1,
+              'max_select': 1,
+              'options': [
+                {'id': 'large', 'name': 'Besar'},
+              ],
+            },
+          ],
+        },
       ],
       'ingredients': [
         {
@@ -49,6 +65,66 @@ class _Manager extends Session {
 }
 
 void main() {
+  testWidgets('Sold out sizes are skipped and combinations respect remaining stock', (tester) async {
+    final item = <String, dynamic>{
+      'id': 'latte',
+      'name': 'Latte',
+      'price': 18000,
+      'choice_limits': {'large': 0, 'regular': 2, 'extra,regular': 0},
+      'option_groups': [
+        {
+          'id': 'size',
+          'name': 'Ukuran',
+          'min_select': 1,
+          'max_select': 1,
+          'options': [
+            {'id': 'large', 'name': 'Large', 'sellable': 0, 'price_delta': 0},
+            {'id': 'regular', 'name': 'Regular', 'sellable': 2, 'price_delta': 0},
+          ],
+        },
+        {
+          'id': 'toppings',
+          'name': 'Topping',
+          'min_select': 0,
+          'max_select': 1,
+          'options': [
+            {'id': 'extra', 'name': 'Extra', 'price_delta': 0},
+          ],
+        },
+      ],
+    };
+    final cart = Cart();
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: appTheme(),
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => TextButton(
+              onPressed: () async {
+                final line = await showOptionSheet(context, item, cart: cart);
+                if (line != null) cart.add(line);
+              },
+              child: const Text('Pilih'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Pilih'));
+    await tester.pumpAndSettle();
+    expect(tester.widget<FilterChip>(find.widgetWithText(FilterChip, 'Large · Habis')).onSelected, isNull);
+    expect(tester.widget<FilterChip>(find.widgetWithText(FilterChip, 'Regular · Sisa 2')).selected, isTrue);
+    await tester.tap(find.text('Extra'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Kombinasi ini habis'), findsOneWidget);
+    await tester.tap(find.text('Extra'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.textContaining('Tambah ·'));
+    await tester.pumpAndSettle();
+    expect(cart.optionQty('regular'), 1);
+    expect(Cart.remainingCombination(item, cart.lines.first.options, cart), 1);
+  });
+
   testWidgets('Manager edits per-serving recipe and receives ingredient stock', (tester) async {
     final manager = _Manager()..me = {'outlet_id': 'a', 'outlet_name': 'Tebet'};
     await tester.pumpWidget(
@@ -65,7 +141,22 @@ void main() {
       await tester.pumpAndSettle();
     }
 
+    await tap('Latte · Ukuran · Besar');
+    await tester.enterText(find.byType(TextField).first, '5');
+    await tester.enterText(find.widgetWithText(TextFormField, 'SKU pilihan (opsional)'), 'LAT-L');
+    await tap('Simpan stok');
+    expect(manager.fake.route, '/manage/inventory/a/large');
+    expect((manager.fake.payload as Map)['sku'], 'LAT-L');
     await tap('Resep');
+    await tap('Latte · Ukuran · Besar');
+    await tester.enterText(find.byType(TextFormField), '250');
+    await tap('Simpan resep');
+    expect(manager.fake.route, '/manage/inventory/a/large/recipe');
+    expect(manager.fake.payload, {
+      'revision': 0,
+      'mode': 'replace',
+      'parts': {'ing': 250},
+    });
     await tap('Latte');
     expect(find.text('150'), findsOneWidget);
     await tester.enterText(find.byType(TextFormField), '200');

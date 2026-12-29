@@ -39,6 +39,7 @@ type LineRequest struct {
 }
 
 type Option struct {
+	ID         string `json:"id,omitempty"`
 	Group      string `json:"group"`
 	Name       string `json:"name"`
 	PriceDelta int64  `json:"price_delta"`
@@ -56,7 +57,7 @@ type PricedLine struct {
 
 // Menu prices lines from the current menu (catalog module).
 type Menu interface {
-	ApplyOrderStock(ctx context.Context, tx pgx.Tx, outlet, order, number, actor string, quantities map[string]int64) error
+	ApplyOrderStock(ctx context.Context, tx pgx.Tx, outlet, order, number, actor string, lines []Line) error
 	Price(ctx context.Context, businessID, outletID string, lines []LineRequest) ([]PricedLine, error)
 }
 
@@ -280,7 +281,7 @@ func (s *Service) Create(ctx context.Context, in NewOrder) (Order, error) {
 		if err := insertLines(ctx, tx, o.ID, 0, o.Lines); err != nil {
 			return err
 		}
-		return s.menu.ApplyOrderStock(ctx, tx, o.OutletID, o.ID, o.Number, cashier.MemberID, stockQuantities(o.Lines))
+		return s.menu.ApplyOrderStock(ctx, tx, o.OutletID, o.ID, o.Number, cashier.MemberID, o.Lines)
 	})
 	var pgErr *pgconn.PgError
 	if errors.As(err, &pgErr) && pgErr.Code == "23505" {
@@ -291,16 +292,6 @@ func (s *Service) Create(ctx context.Context, in NewOrder) (Order, error) {
 	}
 	logx.Ctx(ctx).Info().Str("order_id", o.ID).Str("number", o.Number).Int64("total", o.Total).Msg("order created")
 	return o, nil
-}
-
-func stockQuantities(lines []Line) map[string]int64 {
-	q := make(map[string]int64)
-	for _, l := range lines {
-		if l.ItemID != "" {
-			q[l.ItemID] += int64(l.Qty)
-		}
-	}
-	return q
 }
 
 func insertLines(ctx context.Context, tx pgx.Tx, orderID string, sortFrom int, lines []Line) error {
@@ -436,7 +427,7 @@ func (s *Service) AddLines(ctx context.Context, id string, in AddLines) (Order, 
 		if err := insertLines(ctx, tx, id, sortFrom, add); err != nil {
 			return err
 		}
-		if err := s.menu.ApplyOrderStock(ctx, tx, dev.OutletID, id, number, cashier.MemberID, stockQuantities(add)); err != nil {
+		if err := s.menu.ApplyOrderStock(ctx, tx, dev.OutletID, id, number, cashier.MemberID, add); err != nil {
 			return err
 		}
 		var subtotal int64

@@ -41,6 +41,8 @@ type Category struct {
 }
 
 type Option struct {
+	Stock      *stock `json:"stock,omitempty"`
+	Sellable   *int64 `json:"sellable,omitempty"`
 	ID         string `json:"id"`
 	Name       string `json:"name"`
 	PriceDelta int64  `json:"price_delta"`
@@ -57,21 +59,23 @@ type OptionGroup struct {
 // Item is an item as seen at one outlet (resolved price and stock). The
 // portal also gets BasePrice and the outlet override.
 type Item struct {
-	Sellable     *int64        `json:"sellable,omitempty"`
-	Stock        *stock        `json:"stock,omitempty"`
-	ID           string        `json:"id"`
-	CategoryID   string        `json:"category_id,omitempty"`
-	OutletID     string        `json:"outlet_id,omitempty"` // outlet-only item
-	Name         string        `json:"name"`
-	Description  string        `json:"description,omitempty"`
-	BasePrice    int64         `json:"base_price"`
-	Price        int64         `json:"price"`
-	OutletPrice  *int64        `json:"outlet_price,omitempty"`
-	Hidden       bool          `json:"hidden"`
-	Available    bool          `json:"available"`
-	SoldOutAt    *time.Time    `json:"sold_out_at,omitempty"`
-	Sort         int           `json:"sort"`
-	OptionGroups []OptionGroup `json:"option_groups"`
+	ChoiceLimits       map[string]int64 `json:"choice_limits,omitempty"`
+	HasChoiceInventory bool             `json:"has_choice_inventory,omitempty"`
+	Sellable           *int64           `json:"sellable,omitempty"`
+	Stock              *stock           `json:"stock,omitempty"`
+	ID                 string           `json:"id"`
+	CategoryID         string           `json:"category_id,omitempty"`
+	OutletID           string           `json:"outlet_id,omitempty"` // outlet-only item
+	Name               string           `json:"name"`
+	Description        string           `json:"description,omitempty"`
+	BasePrice          int64            `json:"base_price"`
+	Price              int64            `json:"price"`
+	OutletPrice        *int64           `json:"outlet_price,omitempty"`
+	Hidden             bool             `json:"hidden"`
+	Available          bool             `json:"available"`
+	SoldOutAt          *time.Time       `json:"sold_out_at,omitempty"`
+	Sort               int              `json:"sort"`
+	OptionGroups       []OptionGroup    `json:"option_groups"`
 }
 
 // Menu is an outlet's menu. Version changes whenever anything visible changes.
@@ -95,7 +99,7 @@ func (s *Service) MenuFor(ctx context.Context, businessID, outletID string, with
 	}
 	rows, err = s.pool.Query(ctx, `
 		select i.id, coalesce(i.category_id, ''), coalesce(i.outlet_id, ''), i.name, i.description, i.base_price,
-		       coalesce(oi.price, i.base_price), oi.price, coalesce(oi.hidden, false), coalesce(oi.available, true), oi.sold_out_at, i.sort, st.quantity,st.minimum,st.revision,
+		       coalesce(oi.price, i.base_price), oi.price, coalesce(oi.hidden, false), coalesce(oi.available, true), oi.sold_out_at, i.sort, st.quantity,st.minimum,st.revision,coalesce(st.sku,''),
  least(st.quantity,(select min(b.quantity/p.quantity) from catalog.recipe_part p
  join catalog.stock b on b.outlet_id=p.outlet_id and b.item_id=p.ingredient_id
  where p.outlet_id=$2 and p.item_id=i.id))
@@ -111,10 +115,11 @@ func (s *Service) MenuFor(ctx context.Context, businessID, outletID string, with
 	items, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (Item, error) {
 		var it Item
 		var qty, minimum, revision *int64
+		var sku string
 		err := r.Scan(&it.ID, &it.CategoryID, &it.OutletID, &it.Name, &it.Description, &it.BasePrice,
-			&it.Price, &it.OutletPrice, &it.Hidden, &it.Available, &it.SoldOutAt, &it.Sort, &qty, &minimum, &revision, &it.Sellable)
+			&it.Price, &it.OutletPrice, &it.Hidden, &it.Available, &it.SoldOutAt, &it.Sort, &qty, &minimum, &revision, &sku, &it.Sellable)
 		if err == nil && qty != nil {
-			it.Stock = &stock{*qty, *minimum, *revision}
+			it.Stock = &stock{sku, *qty, *minimum, *revision}
 		}
 		it.OptionGroups = []OptionGroup{}
 		return it, err
@@ -134,6 +139,9 @@ func (s *Service) MenuFor(ctx context.Context, businessID, outletID string, with
 			it.OptionGroups = g
 		}
 		m.Items = append(m.Items, it)
+	}
+	if err := s.optionAvailability(ctx, outletID, m.Items); err != nil {
+		return m, err
 	}
 	b, _ := json.Marshal(struct {
 		C []Category
@@ -184,6 +192,7 @@ type NewOptionGroup struct {
 	MinSelect int    `json:"min_select"`
 	MaxSelect int    `json:"max_select"`
 	Options   []struct {
+		ID         string `json:"id,omitempty"`
 		Name       string `json:"name"`
 		PriceDelta int64  `json:"price_delta"`
 	} `json:"options"`
@@ -314,9 +323,12 @@ func (s *Service) SaveItem(ctx context.Context, id string, in ItemInput) (string
 				where id = $1`, id, in.CategoryID, in.Name, in.Description, in.BasePrice, in.Sort); err != nil {
 				return err
 			}
-			if _, err := tx.Exec(ctx, `delete from catalog.option_group where item_id = $1`, id); err != nil {
-				return err
-			}
+		}
+		if err := preserveOptions(ctx, tx, id, in.OptionGroups); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, `delete from catalog.option_group where item_id = $1`, id); err != nil {
+			return err
 		}
 		for gi, g := range in.OptionGroups {
 			gid := ids.New("opg")
@@ -329,7 +341,7 @@ func (s *Service) SaveItem(ctx context.Context, id string, in ItemInput) (string
 					return httpx.BadRequest("options need a name")
 				}
 				if _, err := tx.Exec(ctx, `insert into catalog.option (id, group_id, name, price_delta, sort) values ($1, $2, $3, $4, $5)`,
-					ids.New("opt"), gid, strings.TrimSpace(o.Name), o.PriceDelta, oi); err != nil {
+					o.ID, gid, strings.TrimSpace(o.Name), o.PriceDelta, oi); err != nil {
 					return err
 				}
 			}
@@ -411,6 +423,7 @@ type LineRequest struct {
 
 // PricedOption is a chosen option snapshot.
 type PricedOption struct {
+	ID         string `json:"id,omitempty"`
 	Group      string `json:"group"`
 	Name       string `json:"name"`
 	PriceDelta int64  `json:"price_delta"`
@@ -468,7 +481,7 @@ func (s *Service) Price(ctx context.Context, businessID, outletID string, lines 
 					n++
 					used++
 					pl.UnitPrice += o.PriceDelta
-					pl.Options = append(pl.Options, PricedOption{Group: g.Name, Name: o.Name, PriceDelta: o.PriceDelta})
+					pl.Options = append(pl.Options, PricedOption{ID: o.ID, Group: g.Name, Name: o.Name, PriceDelta: o.PriceDelta})
 				}
 			}
 			if n < g.MinSelect || n > g.MaxSelect {

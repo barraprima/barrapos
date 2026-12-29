@@ -55,7 +55,19 @@ class _InventoryState extends State<InventoryScreen> {
         setState(() {
           ingredients = (menu['ingredients'] as List).cast<_Item>();
           recipes = menu['recipes'];
-          products = (menu['items'] as List? ?? []).cast<_Item>();
+          products = [
+            for (final item in menu['items'] as List) ...[
+              item,
+              for (final g in item['option_groups'] as List? ?? [])
+                for (final o in g['options'] as List)
+                  <String, dynamic>{
+                    ...o,
+                    'name': "${item['name']} · ${g['name']} · ${o['name']}",
+                    'choice': true,
+                    'defaultMode': g['min_select'] == 1 && g['max_select'] == 1 ? 'replace' : 'add',
+                  },
+            ],
+          ];
           failed = false;
         });
       }
@@ -65,6 +77,16 @@ class _InventoryState extends State<InventoryScreen> {
         showError(context, e);
       }
     }
+  }
+
+  String recipeSummary(_Item item) {
+    final recipe = recipes[item['id']];
+    final count = recipe?['parts']?.length ?? 0;
+    return [
+      if (item['choice'] == true) count == 0 ? 'Ikuti produk' : _modes[recipe?['mode']],
+      '$count bahan',
+      if (item['sellable'] != null) '${item['sellable']} porsi tersedia',
+    ].join(' · ');
   }
 
   Future<void> edit([_Item? item]) async {
@@ -85,7 +107,9 @@ class _InventoryState extends State<InventoryScreen> {
   Widget build(BuildContext context) {
     final visible = items
         ?.where(
-          (i) => (filter == 'Semua' || _status(i) == filter) && i['name'].toString().toLowerCase().contains(query),
+          (i) =>
+              (filter == 'Semua' || _status(i) == filter) &&
+              "${i['name']} ${i['stock']?['sku'] ?? ''}".toLowerCase().contains(query),
         )
         .toList();
     return Scaffold(
@@ -171,13 +195,13 @@ class _InventoryState extends State<InventoryScreen> {
                           padding: EdgeInsets.zero,
                           child: ListTile(
                             title: Text(item['name'], style: T.strong),
+                            leading: item['choice'] == true ? const Icon(Icons.subdirectory_arrow_right) : null,
                             subtitle: tab == 'Resep'
-                                ? Text(
-                                    '${recipes[item['id']]?['parts']?.length ?? 0} bahan · ${item['sellable'] ?? '–'} porsi tersedia',
-                                  )
+                                ? Text(recipeSummary(item))
                                 : Text(
                                     [
                                       _status(item),
+                                      if (item['stock']?['sku'] != null) item['stock']['sku'],
                                       if (item['stock'] != null) 'Min. ${item['stock']['minimum']}',
                                       if (recipes[item['id']]?['parts']?.isNotEmpty == true)
                                         'Resep · ${item['sellable']} porsi',
@@ -221,6 +245,7 @@ class _StockEditorState extends State<_StockEditor> {
   String get path => '/manage/inventory/${widget.session.me['outlet_id']}/${widget.item['id']}';
   late String kind = stock == null ? 'opening' : 'in';
   final quantity = TextEditingController(), note = TextEditingController();
+  late String sku = stock?['sku'] ?? '';
   late final minimum = TextEditingController(text: '${stock?['minimum'] ?? 0}');
   bool busy = false;
   late final history = widget.session.call(() => widget.session.api.get(path));
@@ -247,6 +272,7 @@ class _StockEditorState extends State<_StockEditor> {
       await widget.session.call(
         () => widget.session.api.post(path, {
           'kind': kind,
+          if (widget.item['choice'] == true) 'sku': sku.trim(),
           'quantity': q,
           'minimum': m,
           'revision': stock?['revision'] ?? 0,
@@ -307,7 +333,9 @@ class _StockEditorState extends State<_StockEditor> {
               ),
             ] else
               Text(
-                widget.item['sellable'] == null
+                widget.item['choice'] == true
+                    ? 'Stok pilihan berkurang bersama stok produk jika keduanya diatur.'
+                    : widget.item['sellable'] == null
                     ? 'Atur stok awal untuk mulai melacak produk ini di outlet ini.'
                     : 'Resep aktif. Jika stok awal diatur, pesanan akan mengurangi stok produk dan bahan.',
               ),
@@ -315,6 +343,15 @@ class _StockEditorState extends State<_StockEditor> {
             number(quantity, kind == 'count' ? 'Jumlah fisik setelah dihitung' : _labels[kind]!),
             const SizedBox(height: 16),
             number(minimum, 'Batas stok menipis'),
+            if (widget.item['choice'] == true) ...[
+              const SizedBox(height: 16),
+              TextFormField(
+                initialValue: sku,
+                maxLength: 64,
+                decoration: const InputDecoration(labelText: 'SKU pilihan (opsional)'),
+                onChanged: (v) => sku = v,
+              ),
+            ],
             const SizedBox(height: 16),
             TextField(
               controller: note,
@@ -356,6 +393,8 @@ class _StockEditorState extends State<_StockEditor> {
   );
 }
 
+const _modes = {'replace': 'Ganti resep', 'add': 'Tambahan', 'swap': 'Substitusi'};
+
 class _Setup extends StatefulWidget {
   const _Setup(this.session, this.product, this.ingredients, this.recipe);
   final Session session;
@@ -370,9 +409,15 @@ class _SetupState extends State<_Setup> {
   bool get isRecipe => widget.product != null;
   String name = '', unit = 'g', query = '';
   int? initial, minimum = 0;
+  bool get choice => widget.product?['choice'] == true;
+  late String mode = widget.recipe?['mode'] ?? widget.product?['defaultMode'] ?? 'replace';
+  late String? source = widget.recipe?['source'];
   late final parts = Map<String, int>.from(widget.recipe?['parts'] ?? {});
   Future<void> save() async {
     if (isRecipe) {
+      if (mode == 'swap' && parts.isNotEmpty && (source == null || parts.length != 1 || parts.containsKey(source))) {
+        return showError(context, 'Pilih bahan asal dan isi satu bahan pengganti yang berbeda.');
+      }
       if (parts.values.any((v) => v <= 0 || v > 1000000000)) return showError(context, 'Periksa jumlah bahan.');
     } else if (name.trim().isEmpty ||
         initial == null ||
@@ -389,6 +434,8 @@ class _SetupState extends State<_Setup> {
         () => isRecipe
             ? s.api.post('$base/${widget.product!['id']}/recipe', {
                 'parts': parts,
+                if (choice) 'mode': mode,
+                if (choice && mode == 'swap') 'source': source,
                 'revision': widget.recipe?['revision'] ?? 0,
               })
             : s.api.post('$base/ingredients', {'name': name, 'quantity': initial, 'minimum': minimum, 'unit': unit}),
@@ -432,7 +479,41 @@ class _SetupState extends State<_Setup> {
               if (widget.ingredients.isEmpty)
                 const Text('Tambahkan bahan di tab Bahan terlebih dahulu.')
               else ...[
-                const Text('Isi jumlah per porsi. Kosongkan untuk menghapus bahan dari resep.'),
+                if (choice) ...[
+                  Wrap(
+                    spacing: 8,
+                    children: [
+                      for (final entry in _modes.entries)
+                        ChoiceChip(
+                          label: Text(entry.value),
+                          selected: mode == entry.key,
+                          onSelected: (_) => setState(() => mode = entry.key),
+                        ),
+                    ],
+                  ),
+                  Text(switch (mode) {
+                    'add' => 'Tambahkan bahan di bawah ke resep per porsi.',
+                    'swap' => 'Pilih bahan asal lalu isi jumlah satu bahan pengganti.',
+                    _ => 'Ganti seluruh resep produk. Kosongkan semua bahan untuk mengikuti resep produk.',
+                  }),
+                  if (mode == 'swap') ...[
+                    const SizedBox(height: 8),
+                    const Text('Bahan asal', style: T.strong),
+                    Wrap(
+                      spacing: 8,
+                      children: [
+                        for (final i in widget.ingredients)
+                          ChoiceChip(
+                            label: Text(i['name']),
+                            selected: source == i['id'],
+                            onSelected: (_) => setState(() => source = i['id']),
+                          ),
+                      ],
+                    ),
+                    const Text('Bahan pengganti', style: T.strong),
+                  ],
+                ] else
+                  const Text('Isi jumlah per porsi. Kosongkan untuk menghapus bahan dari resep.'),
                 const SizedBox(height: 12),
                 TextField(
                   decoration: const InputDecoration(hintText: 'Cari bahan', prefixIcon: Icon(Icons.search)),
@@ -453,7 +534,9 @@ class _SetupState extends State<_Setup> {
                   ),
                 const SizedBox(height: 16),
                 Text(
-                  parts.isEmpty ? 'Tanpa bahan · pengurangan bahan dinonaktifkan' : '${parts.length} bahan per porsi',
+                  parts.isEmpty
+                      ? (choice ? 'Ikuti resep produk' : 'Tanpa bahan · pengurangan bahan dinonaktifkan')
+                      : '${parts.length} bahan per porsi',
                   style: T.strong,
                 ),
               ],

@@ -29,7 +29,8 @@ class CartLine {
   int qty;
   String note;
 
-  String get key => '${item['id'] ?? 'custom:${item['name']}:${item['price']}'}|${options.map((o) => o['id']).join(',')}|$note';
+  String get key =>
+      '${item['id'] ?? 'custom:${item['name']}:${item['price']}'}|${options.map((o) => o['id']).join(',')}|$note';
   int get unitPrice =>
       (item['price'] as num).toInt() + options.fold(0, (a, o) => a + (o['price_delta'] as num).toInt());
   int get total => unitPrice * qty;
@@ -53,6 +54,25 @@ class Cart extends ChangeNotifier {
   int get count => lines.fold(0, (a, l) => a + l.qty);
   int get subtotal => lines.fold(0, (a, l) => a + l.total);
   int qtyOf(String itemId) => lines.where((l) => l.item['id'] == itemId).fold(0, (a, l) => a + l.qty);
+
+  static String _choiceKey(List<Map<String, dynamic>> options) =>
+      (options.map((o) => o['id'] as String).toList()..sort()).join(',');
+
+  static int? remainingCombination(Map<String, dynamic> item, List<Map<String, dynamic>> options, Cart? cart) {
+    final limits = item['choice_limits'] as Map?;
+    if (limits == null) return null;
+    final key = _choiceKey(options);
+    final limit = limits[key] as int? ?? 0;
+    if (limit < 0) return null;
+    final used =
+        cart?.lines
+            .where((line) => line.item['id'] == item['id'] && _choiceKey(line.options) == key)
+            .fold<int>(0, (n, line) => n + line.qty) ??
+        0;
+    return limit - used;
+  }
+
+  int optionQty(String id) => lines.where((l) => l.options.any((o) => o['id'] == id)).fold(0, (a, l) => a + l.qty);
 
   void add(CartLine line) {
     final same = lines.where((l) => l.key == line.key);

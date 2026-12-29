@@ -18,6 +18,8 @@ type ingredient struct {
 	Stock stock  `json:"stock"`
 }
 type recipe struct {
+	Mode     string           `json:"mode"`
+	Source   string           `json:"source,omitempty"`
 	Revision int64            `json:"revision"`
 	Parts    map[string]int64 `json:"parts"`
 }
@@ -47,23 +49,8 @@ func (s *Service) inventory(c echo.Context) error {
 	if err != nil {
 		return err
 	}
-	rows, err = s.pool.Query(ctx, `select r.item_id,r.revision,coalesce(jsonb_object_agg(p.ingredient_id,p.quantity)
- filter(where p.ingredient_id is not null),'{}') from catalog.recipe r left join catalog.recipe_part p using(outlet_id,item_id)
- where r.outlet_id=$1 group by r.outlet_id,r.item_id`, outlet)
+	recipes, err := recipesFor(ctx, s.pool, outlet, nil)
 	if err != nil {
-		return err
-	}
-	defer rows.Close()
-	recipes := map[string]recipe{}
-	for rows.Next() {
-		var item string
-		var v recipe
-		if err := rows.Scan(&item, &v.Revision, &v.Parts); err != nil {
-			return err
-		}
-		recipes[item] = v
-	}
-	if err := rows.Err(); err != nil {
 		return err
 	}
 	return c.JSON(200, map[string]any{"items": menu.Items, "ingredients": ingredients, "recipes": recipes})
@@ -121,13 +108,34 @@ func (s *Service) saveRecipe(c echo.Context) error {
 		return httpx.BadRequest("Resep tidak valid.")
 	}
 	err = db.InTx(ctx, s.pool, func(tx pgx.Tx) error {
-		var id string
-		err := tx.QueryRow(ctx, lockProduct, item, sc.BusinessID, outlet).Scan(&id)
+		id, err := lockOwner(ctx, tx, item, sc.BusinessID, outlet)
 		if db.IsNoRows(err) {
 			return httpx.ErrNotFound
 		}
 		if err != nil {
 			return err
+		}
+		if in.Mode == "" || len(in.Parts) == 0 {
+			in.Mode = "replace"
+			in.Source = ""
+		}
+		if id == item && in.Mode != "replace" {
+			return httpx.BadRequest("Resep produk tidak valid.")
+		}
+		switch in.Mode {
+		case "swap":
+			var valid bool
+			err = tx.QueryRow(ctx, `select exists(select 1 from catalog.ingredient where outlet_id=$1 and id=$2)`, outlet, in.Source).Scan(&valid)
+			if err != nil {
+				return err
+			}
+			if !valid || len(in.Parts) != 1 || in.Parts[in.Source] != 0 {
+				return httpx.BadRequest("Pilih satu bahan asal dan satu pengganti berbeda.")
+			}
+		case "add", "replace":
+			in.Source = ""
+		default:
+			return httpx.BadRequest("Jenis resep tidak valid.")
 		}
 		var revision int64
 		err = tx.QueryRow(ctx, `select revision from catalog.recipe where outlet_id=$1 and item_id=$2`, outlet, item).Scan(&revision)
@@ -137,7 +145,7 @@ func (s *Service) saveRecipe(c echo.Context) error {
 		if in.Revision != revision {
 			return staleStock
 		}
-		_, err = tx.Exec(ctx, `insert into catalog.recipe values($1,$2,$3) on conflict(outlet_id,item_id) do update set revision=excluded.revision`, outlet, item, revision+1)
+		_, err = tx.Exec(ctx, `insert into catalog.recipe(outlet_id,item_id,revision,product_id,mode,source_id) values($1,$2,$3,$4,$5,nullif($6,'')) on conflict(outlet_id,item_id) do update set revision=excluded.revision,mode=excluded.mode,source_id=excluded.source_id`, outlet, item, revision+1, id, in.Mode, in.Source)
 		if err != nil {
 			return err
 		}

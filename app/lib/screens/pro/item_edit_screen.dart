@@ -7,9 +7,10 @@ import '../../ui/widgets.dart';
 
 /// An option the cashier can pick, e.g. "Es" or "Extra shot +5.000".
 class _OptionForm {
-  _OptionForm([String name = '', int delta = 0])
+  _OptionForm([String name = '', int delta = 0, this.id])
     : name = TextEditingController(text: name),
       delta = TextEditingController(text: delta == 0 ? '' : '$delta');
+  final String? id;
   final TextEditingController name, delta;
   int get deltaValue => int.tryParse(delta.text.replaceAll('.', '')) ?? 0;
 }
@@ -48,7 +49,10 @@ class _ItemEditScreenState extends State<ItemEditScreen> {
         name: '${g['name']}',
         required: (g['min_select'] as num? ?? 0) > 0,
         multiple: (g['max_select'] as num? ?? 1) > 1,
-        options: [for (final o in (g['options'] as List? ?? [])) _OptionForm('${o['name']}', (o['price_delta'] as num? ?? 0).toInt())],
+        options: [
+          for (final o in (g['options'] as List? ?? []))
+            _OptionForm('${o['name']}', (o['price_delta'] as num? ?? 0).toInt(), o['id']),
+        ],
       ),
   ];
   bool busy = false;
@@ -68,12 +72,16 @@ class _ItemEditScreenState extends State<ItemEditScreen> {
     final optionGroups = <Map<String, dynamic>>[];
     for (final g in groups) {
       final opts = g.options.where((o) => o.name.text.trim().isNotEmpty).toList();
-      if (g.name.text.trim().isEmpty || opts.isEmpty) return showError(context, 'Setiap pilihan perlu nama dan minimal satu opsi.');
+      if (g.name.text.trim().isEmpty || opts.isEmpty) {
+        return showError(context, 'Setiap pilihan perlu nama dan minimal satu opsi.');
+      }
       optionGroups.add({
         'name': g.name.text.trim(),
         'min_select': g.required ? 1 : 0,
         'max_select': g.multiple ? opts.length : 1,
-        'options': [for (final o in opts) {'name': o.name.text.trim(), 'price_delta': o.deltaValue}],
+        'options': [
+          for (final o in opts) {if (o.id != null) 'id': o.id, 'name': o.name.text.trim(), 'price_delta': o.deltaValue},
+        ],
       });
     }
     setState(() => busy = true);
@@ -139,7 +147,10 @@ class _ItemEditScreenState extends State<ItemEditScreen> {
     }
   }
 
-  Widget label(String t) => Padding(padding: const EdgeInsets.only(top: 16, bottom: 8), child: Text(t, style: T.strong));
+  Widget label(String t) => Padding(
+    padding: const EdgeInsets.only(top: 16, bottom: 8),
+    child: Text(t, style: T.strong),
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -197,7 +208,10 @@ class _ItemEditScreenState extends State<ItemEditScreen> {
           TextField(controller: description, enabled: canEditItem, maxLines: 2),
           if (canEditItem) ...[
             const SectionLabel('Pilihan'),
-            Text('Contoh: Suhu (Es, Panas) wajib pilih satu; Tambahan (Extra shot +5.000) boleh lebih dari satu.', style: context.caption),
+            Text(
+              'Contoh: Suhu (Es, Panas) wajib pilih satu; Tambahan (Extra shot +5.000) boleh lebih dari satu.',
+              style: context.caption,
+            ),
             const SizedBox(height: 8),
             for (final g in groups) _groupCard(g),
             OutlineBtn(
@@ -226,12 +240,12 @@ class _ItemEditScreenState extends State<ItemEditScreen> {
           Row(
             children: [
               Expanded(
-                child: TextField(controller: g.name, decoration: const InputDecoration(hintText: 'Nama pilihan, mis. Suhu')),
+                child: TextField(
+                  controller: g.name,
+                  decoration: const InputDecoration(hintText: 'Nama pilihan, mis. Suhu'),
+                ),
               ),
-              IconButton(
-                icon: const Icon(Icons.close),
-                onPressed: () => setState(() => groups.remove(g)),
-              ),
+              IconButton(icon: const Icon(Icons.close), onPressed: () => setState(() => groups.remove(g))),
             ],
           ),
           SwitchListTile(
@@ -253,7 +267,10 @@ class _ItemEditScreenState extends State<ItemEditScreen> {
                 children: [
                   Expanded(
                     flex: 3,
-                    child: TextField(controller: o.name, decoration: const InputDecoration(hintText: 'Opsi')),
+                    child: TextField(
+                      controller: o.name,
+                      decoration: const InputDecoration(hintText: 'Opsi'),
+                    ),
                   ),
                   const SizedBox(width: 8),
                   Expanded(

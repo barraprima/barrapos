@@ -36,7 +36,7 @@ class _MenuTabState extends State<MenuTab> {
 
   Future<void> tap(Map<String, dynamic> item) async {
     if (item['available'] == false) return showError(context, '${item['name']} sedang habis');
-    final stock = item['sellable'] as int?;
+    final stock = (item['has_choice_inventory'] == true ? (item['stock']?['quantity']) : item['sellable']) as int?;
     if (stock != null && widget.session.cart.qtyOf(item['id']) >= stock) {
       return showError(context, 'Stok tersisa $stock unit.');
     }
@@ -48,6 +48,7 @@ class _MenuTabState extends State<MenuTab> {
     final line = await showOptionSheet(
       context,
       item,
+      cart: widget.session.cart,
       limit: stock == null ? null : stock - widget.session.cart.qtyOf(item['id']),
     );
     if (line != null) widget.session.cart.add(line);

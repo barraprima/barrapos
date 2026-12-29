@@ -2,12 +2,14 @@ package catalog
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"sort"
 	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/labstack/echo/v4"
 
 	"github.com/barraprima/barrapos/backend/internal/platform/access"
@@ -17,16 +19,18 @@ import (
 )
 
 type stock struct {
-	Quantity int64 `json:"quantity"`
-	Minimum  int64 `json:"minimum"`
-	Revision int64 `json:"revision"`
+	SKU      string `json:"sku,omitempty"`
+	Quantity int64  `json:"quantity"`
+	Minimum  int64  `json:"minimum"`
+	Revision int64  `json:"revision"`
 }
 type adjustment struct {
-	Kind     string `json:"kind"`
-	Quantity *int64 `json:"quantity"`
-	Minimum  *int64 `json:"minimum"`
-	Revision int64  `json:"revision"`
-	Note     string `json:"note"`
+	SKU      *string `json:"sku"`
+	Kind     string  `json:"kind"`
+	Quantity *int64  `json:"quantity"`
+	Minimum  *int64  `json:"minimum"`
+	Revision int64   `json:"revision"`
+	Note     string  `json:"note"`
 }
 type movement struct {
 	Revision  int64     `json:"revision"`
@@ -101,8 +105,6 @@ func (s *Service) registerInventory(g *echo.Group) {
 	})
 }
 
-const lockProduct = `select id from catalog.item where id=$1 and business_id=$2 and (outlet_id is null or outlet_id=$3) and archived_at is null for update`
-
 var staleStock = httpx.NewError(http.StatusConflict, "stock_changed", "Stok berubah. Muat ulang sebelum menyimpan.")
 var shortStock = httpx.NewError(http.StatusConflict, "insufficient_stock", "Stok tidak mencukupi.")
 
@@ -120,7 +122,7 @@ func (s *Service) adjust(ctx context.Context, sc access.Scope, outlet, item stri
 		if ids.HasPrefix(item, "ing") {
 			err = tx.QueryRow(ctx, `select id from catalog.ingredient where outlet_id=$1 and id=$2`, outlet, item).Scan(&id)
 		} else {
-			err = tx.QueryRow(ctx, lockProduct, item, sc.BusinessID, outlet).Scan(&id)
+			id, err = lockOwner(ctx, tx, item, sc.BusinessID, outlet)
 		}
 		if db.IsNoRows(err) {
 			return httpx.ErrNotFound
@@ -155,15 +157,25 @@ func (s *Service) adjust(ctx context.Context, sc access.Scope, outlet, item stri
 		if in.Minimum != nil {
 			current.Minimum = *in.Minimum
 		}
+		if in.SKU != nil {
+			current.SKU = strings.TrimSpace(*in.SKU)
+			if len(current.SKU) > 64 {
+				return httpx.BadRequest("SKU maksimal 64 karakter.")
+			}
+		}
 		result, err = recordStock(ctx, tx, outlet, item, current, delta, in.Kind, sc.UserID, in.Note, "")
 		return err
 	})
+	var pg *pgconn.PgError
+	if errors.As(err, &pg) && pg.ConstraintName == "stock_sku" {
+		return result, httpx.NewError(409, "duplicate_sku", "SKU sudah digunakan di outlet ini.")
+	}
 	return result, err
 }
 
 func lockStock(ctx context.Context, tx pgx.Tx, outlet, item string) (stock, error) {
 	var v stock
-	err := tx.QueryRow(ctx, `select quantity,minimum,revision from catalog.stock where outlet_id=$1 and item_id=$2 for update`, outlet, item).Scan(&v.Quantity, &v.Minimum, &v.Revision)
+	err := tx.QueryRow(ctx, `select quantity,minimum,revision,sku from catalog.stock where outlet_id=$1 and item_id=$2 for update`, outlet, item).Scan(&v.Quantity, &v.Minimum, &v.Revision, &v.SKU)
 	if db.IsNoRows(err) {
 		return v, nil
 	}
@@ -176,8 +188,8 @@ func recordStock(ctx context.Context, tx pgx.Tx, outlet, item string, v stock, d
 		return v, shortStock
 	}
 	v.Revision++
-	_, err := tx.Exec(ctx, `insert into catalog.stock(outlet_id,item_id,quantity,minimum,revision) values($1,$2,$3,$4,$5)
- on conflict(outlet_id,item_id) do update set quantity=excluded.quantity,minimum=excluded.minimum,revision=excluded.revision`, outlet, item, v.Quantity, v.Minimum, v.Revision)
+	_, err := tx.Exec(ctx, `insert into catalog.stock(outlet_id,item_id,quantity,minimum,revision,sku) values($1,$2,$3,$4,$5,$6)
+ on conflict(outlet_id,item_id) do update set quantity=excluded.quantity,minimum=excluded.minimum,revision=excluded.revision,sku=excluded.sku`, outlet, item, v.Quantity, v.Minimum, v.Revision, v.SKU)
 	if err != nil {
 		return v, err
 	}
@@ -186,31 +198,37 @@ func recordStock(ctx context.Context, tx pgx.Tx, outlet, item string, v stock, d
 	return v, err
 }
 
-// ApplyOrderStock runs inside the order transaction. A nil quantities map
+// ApplyOrderStock runs inside the order transaction. A nil line slice
 // reverses only recorded deductions, including additions to an open bill.
-func (s *Service) ApplyOrderStock(ctx context.Context, tx pgx.Tx, outlet, order, number, actor string, quantities map[string]int64) error {
+func (s *Service) ApplyOrderStock(ctx context.Context, tx pgx.Tx, outlet, order, number, actor string, lines []LineRequest) error {
 	kind := "order"
-	if quantities == nil {
+	quantities := map[string]int64{}
+	notes := map[string]string{}
+	if lines == nil {
 		kind = "cancel"
-		rows, err := tx.Query(ctx, `select item_id,sum(delta)::bigint from catalog.stock_movement where outlet_id=$1 and order_id=$2 group by item_id`, outlet, order)
+		rows, err := tx.Query(ctx, `select item_id,sum(delta)::bigint,string_agg(distinct note, ' / ') from catalog.stock_movement where outlet_id=$1 and order_id=$2 group by item_id`, outlet, order)
 		if err != nil {
 			return err
 		}
-		quantities = map[string]int64{}
+
 		for rows.Next() {
-			var item string
+			var item, note string
 			var delta int64
-			if err := rows.Scan(&item, &delta); err != nil {
+			if err := rows.Scan(&item, &delta, &note); err != nil {
 				rows.Close()
 				return err
 			}
 			quantities[item] = delta
+			notes[item] = note
 		}
 		if err := rows.Err(); err != nil {
 			return err
 		}
 	}
-	if kind == "order" && len(quantities) > 0 {
+	if len(lines) > 0 {
+		for _, line := range lines {
+			quantities[line.ItemID] = 0
+		}
 		// Lock recipe owners in a stable order before reading parts in a fresh snapshot.
 		products := sortedIDs(quantities)
 		rows, err := tx.Query(ctx, `select id from catalog.item where id=any($1) and archived_at is null and (outlet_id is null or outlet_id=$2) order by id for share`, products, outlet)
@@ -224,31 +242,58 @@ func (s *Service) ApplyOrderStock(ctx context.Context, tx pgx.Tx, outlet, order,
 		if len(locked) != len(products) {
 			return httpx.ErrNotFound
 		}
-		rows, err = tx.Query(ctx, `select item_id,ingredient_id,quantity from catalog.recipe_part where outlet_id=$1 and item_id=any($2)`, outlet, products)
+		recipes, err := recipesFor(ctx, tx, outlet, products)
 		if err != nil {
 			return err
 		}
-		defer rows.Close()
+		rows, err = tx.Query(ctx, `select g.item_id,o.id,o.name from catalog.option o join catalog.option_group g on g.id=o.group_id where g.item_id=any($1) order by o.id`, products)
+		if err != nil {
+			return err
+		}
+		owners, names := map[string]string{}, map[string]string{}
 		for rows.Next() {
-			var product, ingredient string
-			var q int64
-			if err := rows.Scan(&product, &ingredient, &q); err != nil {
+			var product, choice, name string
+			if err := rows.Scan(&product, &choice, &name); err != nil {
+				rows.Close()
 				return err
 			}
-			quantities[ingredient] += quantities[product] * q
+			owners[choice], names[choice] = product, name
 		}
 		if err := rows.Err(); err != nil {
 			return err
+		}
+		for _, line := range lines {
+			var selected []string
+			for _, choice := range line.OptionIDs {
+				if owners[choice] != line.ItemID {
+					return staleStock
+				}
+				selected = append(selected, names[choice])
+			}
+			needed, err := requirements(line.ItemID, line.OptionIDs, recipes)
+			if err != nil {
+				return err
+			}
+			for id, n := range needed {
+				quantities[id] += int64(line.Qty) * n
+				if notes[id] == "" {
+					notes[id] = number
+				}
+				if len(selected) > 0 {
+					notes[id] += " · " + strings.Join(selected, ", ")
+				}
+			}
 		}
 	}
 	if len(quantities) == 0 {
 		return nil
 	}
 	// Lock only tracked rows, in the same order for every sale and reversal.
-	rows, err := tx.Query(ctx, `select s.item_id,s.quantity,s.minimum,s.revision,coalesce(i.name,p.name,'Produk')
+	rows, err := tx.Query(ctx, `select s.item_id,s.quantity,s.minimum,s.revision,s.sku,coalesce(i.name,p.name,o.name,'Produk')
  from catalog.stock s
  left join catalog.ingredient i on i.outlet_id=s.outlet_id and i.id=s.item_id
  left join catalog.item p on p.id=s.item_id
+ left join catalog.option o on o.id=s.item_id
  where s.outlet_id=$1 and s.item_id=any($2) order by s.item_id for update of s`, outlet, sortedIDs(quantities))
 	if err != nil {
 		return err
@@ -256,6 +301,7 @@ func (s *Service) ApplyOrderStock(ctx context.Context, tx pgx.Tx, outlet, order,
 	type balance struct {
 		ID                          string
 		Quantity, Minimum, Revision int64
+		SKU                         string
 		Name                        string
 	}
 	tracked, err := pgx.CollectRows(rows, pgx.RowToStructByPos[balance])
@@ -268,8 +314,8 @@ func (s *Service) ApplyOrderStock(ctx context.Context, tx pgx.Tx, outlet, order,
 		}
 	}
 	for _, row := range tracked {
-		v := stock{row.Quantity, row.Minimum, row.Revision}
-		if _, err := recordStock(ctx, tx, outlet, row.ID, v, -quantities[row.ID], kind, actor, number, order); err != nil {
+		v := stock{row.SKU, row.Quantity, row.Minimum, row.Revision}
+		if _, err := recordStock(ctx, tx, outlet, row.ID, v, -quantities[row.ID], kind, actor, notes[row.ID], order); err != nil {
 			return err
 		}
 	}

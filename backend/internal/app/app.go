@@ -444,6 +444,24 @@ var _ push.HealthSink = (*device.Service)(nil)
 
 type menuAdapter struct{ *catalog.Service }
 
+func (m menuAdapter) ApplyOrderStock(ctx context.Context, tx pgx.Tx, outlet, order, number, actor string, lines []orders.Line) error {
+	var req []catalog.LineRequest
+	if lines != nil {
+		req = make([]catalog.LineRequest, 0, len(lines))
+	}
+	for _, line := range lines {
+		if line.ItemID == "" {
+			continue
+		}
+		l := catalog.LineRequest{ItemID: line.ItemID, Qty: line.Qty}
+		for _, o := range line.Options {
+			l.OptionIDs = append(l.OptionIDs, o.ID)
+		}
+		req = append(req, l)
+	}
+	return m.Service.ApplyOrderStock(ctx, tx, outlet, order, number, actor, req)
+}
+
 func (m menuAdapter) Price(ctx context.Context, businessID, outletID string, lines []orders.LineRequest) ([]orders.PricedLine, error) {
 	req := make([]catalog.LineRequest, len(lines))
 	for i, l := range lines {
