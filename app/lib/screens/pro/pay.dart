@@ -88,15 +88,15 @@ Future<String?> pickTable(BuildContext context, Session s, {String current = ''}
                     onTap: () => Navigator.pop(c, '${t['label']}'),
                     child: Ink(
                       decoration: BoxDecoration(
-                        color: t['open_bill'] != null ? C.waitSoft : C.surface,
+                        color: t['open_bill'] != null ? context.palette.waitSoft : context.palette.surface,
                         borderRadius: BorderRadius.circular(12),
-                        border: Border.all(color: t['label'] == current ? C.accent : C.line, width: t['label'] == current ? 2 : 1),
+                        border: Border.all(color: t['label'] == current ? context.accent : context.palette.line, width: t['label'] == current ? 2 : 1),
                       ),
                       child: Column(
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
                           Text('${t['label']}', style: T.strong, textAlign: TextAlign.center),
-                          Text(t['open_bill'] != null ? 'Terisi' : 'Kosong', style: T.caption),
+                          Text(t['open_bill'] != null ? 'Terisi' : 'Kosong', style: context.caption),
                         ],
                       ),
                     ),
@@ -105,7 +105,7 @@ Future<String?> pickTable(BuildContext context, Session s, {String current = ''}
             ),
           )
         else
-          const Text('Daftar meja belum diatur. Pemilik bisa mengaturnya di portal. Ketik nama meja:', style: T.caption),
+          Text('Daftar meja belum diatur. Pemilik bisa mengaturnya di portal. Ketik nama meja:', style: context.caption),
         const SizedBox(height: 12),
         Row(
           children: [

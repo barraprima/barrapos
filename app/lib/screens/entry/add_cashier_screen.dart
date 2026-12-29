@@ -66,9 +66,9 @@ class _AddCashierScreenState extends State<AddCashierScreen> {
         child: ListView(
           padding: const EdgeInsets.all(16),
           children: [
-            const Text(
+            Text(
               'Kasir masuk di HP ini dengan nama dan PIN. Bisa juga ditambah nanti di Lainnya → Tim atau di portal.',
-              style: TextStyle(color: C.ink2, fontSize: 15, height: 1.4),
+              style: TextStyle(color: context.palette.muted, fontSize: 15, height: 1.4),
             ),
             const SizedBox(height: 20),
             for (final n in added)
@@ -81,7 +81,7 @@ class _AddCashierScreenState extends State<AddCashierScreen> {
                       Avatar(n),
                       const SizedBox(width: 12),
                       Expanded(child: Text(n, style: T.strong)),
-                      const Icon(Icons.check_circle, color: C.paid),
+                      Icon(Icons.check_circle, color: context.palette.paid),
                     ],
                   ),
                 ),
@@ -107,7 +107,7 @@ class _AddCashierScreenState extends State<AddCashierScreen> {
               decoration: const InputDecoration(counterText: ''),
             ),
             const SizedBox(height: 8),
-            const Text('Beri tahu PIN ini ke kasir. Kasir bisa menggantinya nanti.', style: T.caption),
+            Text('Beri tahu PIN ini ke kasir. Kasir bisa menggantinya nanti.', style: context.caption),
             const SizedBox(height: 20),
             OutlineBtn(label: 'Tambah kasir', icon: Icons.person_add_alt_1_outlined, onPressed: valid && !busy ? add : null),
             const SizedBox(height: 12),

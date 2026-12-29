@@ -86,9 +86,9 @@ class _KitchenScreenState extends State<KitchenScreen> {
       builder: (c) => Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text('${s.outletLabel} · ${s.me['device_name'] ?? ''}', style: T.caption),
+          Text('${s.outletLabel} · ${s.me['device_name'] ?? ''}', style: context.caption),
           const SizedBox(height: 16),
-          OutlineBtn(label: 'Lepas layar ini dari outlet', color: C.problem, onPressed: () => Navigator.pop(c, true)),
+          OutlineBtn(label: 'Lepas layar ini dari outlet', color: context.palette.problem, onPressed: () => Navigator.pop(c, true)),
         ],
       ),
     );
@@ -101,16 +101,16 @@ class _KitchenScreenState extends State<KitchenScreen> {
     final wide = MediaQuery.of(context).size.width >= 900;
     final columns = ['new', 'cooking', 'ready'];
     return Scaffold(
-      backgroundColor: C.ink,
+      backgroundColor: context.palette.navyInk,
       appBar: AppBar(
-        backgroundColor: C.ink,
+        backgroundColor: context.palette.navyInk,
         foregroundColor: Colors.white,
         title: Text('Dapur · ${s.me['outlet_name'] ?? ''}', style: T.heading.copyWith(color: Colors.white)),
         actions: [
           if (offline)
-            const Padding(
-              padding: EdgeInsets.only(right: 8),
-              child: Center(child: Text('Terputus', style: TextStyle(color: C.accent, fontWeight: FontWeight.w600))),
+            Padding(
+              padding: const EdgeInsets.only(right: 8),
+              child: Center(child: Text('Terputus', style: TextStyle(color: context.accent, fontWeight: FontWeight.w600))),
             ),
           IconButton(onPressed: menu, icon: const Icon(Icons.more_vert)),
         ],
@@ -119,7 +119,7 @@ class _KitchenScreenState extends State<KitchenScreen> {
           ? Center(
               child: Text(
                 first ? 'Memuat…' : 'Belum ada pesanan. Pesanan baru berbunyi di sini.',
-                style: T.body.copyWith(color: C.ink3),
+                style: T.body.copyWith(color: context.palette.faint),
               ),
             )
           : wide
@@ -134,7 +134,7 @@ class _KitchenScreenState extends State<KitchenScreen> {
                           padding: const EdgeInsets.all(12),
                           child: Text(
                             '${_statusLabel[c]} · ${active.where((t) => t['status'] == c).length}',
-                            style: T.label.copyWith(color: C.ink3),
+                            style: context.sectionLabel.copyWith(color: context.palette.faint),
                           ),
                         ),
                         Expanded(
@@ -178,7 +178,7 @@ class _TicketCard extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
       child: Material(
-        color: status == 'ready' ? C.paidSoft : C.surface,
+        color: status == 'ready' ? context.palette.paidSoft : context.palette.surface,
         borderRadius: BorderRadius.circular(14),
         child: InkWell(
           borderRadius: BorderRadius.circular(14),
@@ -194,14 +194,14 @@ class _TicketCard extends StatelessWidget {
                     Container(
                       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                       decoration: BoxDecoration(
-                        color: late ? C.problemSoft : (slow ? C.waitSoft : C.surface2),
+                        color: late ? context.palette.problemSoft : (slow ? context.palette.waitSoft : context.palette.field),
                         borderRadius: BorderRadius.circular(999),
                       ),
                       child: Text(
                         '$mins mnt',
                         style: TextStyle(
                           fontWeight: FontWeight.w700,
-                          color: late ? C.problem : (slow ? C.wait : C.ink2),
+                          color: late ? context.palette.problem : (slow ? context.palette.wait : context.palette.muted),
                         ),
                       ),
                     ),
@@ -209,7 +209,7 @@ class _TicketCard extends StatelessWidget {
                 ),
                 Text(
                   '${t['number']}${batch > 1 ? ' · Tambahan $batch' : ''} · ${hm(sent)}',
-                  style: T.caption.copyWith(color: batch > 1 ? C.accentDeep : C.ink2),
+                  style: T.caption.copyWith(color: batch > 1 ? context.accentDeep : context.palette.muted),
                 ),
                 const Divider(height: 20),
                 for (final l in lines)
@@ -226,7 +226,7 @@ class _TicketCard extends StatelessWidget {
                               Text('${l['name']}', style: T.heading),
                               for (final o in (l['options'] as List? ?? [])) Text('• ${o['name']}', style: T.body),
                               if ('${l['note'] ?? ''}'.isNotEmpty)
-                                Text('“${l['note']}”', style: T.strong.copyWith(color: C.accentDeep)),
+                                Text('“${l['note']}”', style: T.strong.copyWith(color: context.accentDeep)),
                             ],
                           ),
                         ),
@@ -237,7 +237,7 @@ class _TicketCard extends StatelessWidget {
                 SizedBox(
                   height: 52,
                   child: FilledButton(
-                    style: FilledButton.styleFrom(backgroundColor: status == 'new' ? C.accent : (status == 'cooking' ? C.ink : C.paid)),
+                    style: FilledButton.styleFrom(backgroundColor: status == 'new' ? context.accent : (status == 'cooking' ? context.palette.navyInk : const Color(0xFF15803D))),
                     onPressed: () => onTap(t, _next[status]!),
                     child: Text(_action[status] ?? ''),
                   ),

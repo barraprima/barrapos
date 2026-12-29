@@ -27,13 +27,13 @@ class BarraApp extends StatelessWidget {
   final Session session;
 
   @override
-  Widget build(BuildContext context) => MaterialApp(
-    title: 'BarraPOS',
-    debugShowCheckedModeBanner: false,
-    theme: appTheme(),
+  Widget build(BuildContext context) => ValueListenableBuilder<String>(
+    valueListenable: session.palette,
+    builder: (context, palette, home) =>
+        MaterialApp(title: 'BarraPOS', debugShowCheckedModeBanner: false, theme: appTheme(palette), home: home),
     // Back on a top-level screen sends the app to the background: the
     // soundbox keeps running and the app opens where it was.
-    home: PopScope(
+    child: PopScope(
       canPop: false,
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop) Native.open('background');

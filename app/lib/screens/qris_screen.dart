@@ -125,8 +125,8 @@ class _QrisScreenState extends State<QrisScreen> {
                 child: ListView(
                   padding: const EdgeInsets.all(16),
                   children: [
-                    const Center(
-                      child: Text('Total bayar', style: TextStyle(color: C.muted, fontSize: 15)),
+                    Center(
+                      child: Text('Total bayar', style: TextStyle(color: context.palette.muted, fontSize: 15)),
                     ),
                     Center(
                       child: Text(
@@ -136,7 +136,7 @@ class _QrisScreenState extends State<QrisScreen> {
                     ),
                     if (note.isNotEmpty)
                       Center(
-                        child: Text(note, style: const TextStyle(color: C.muted, fontSize: 15)),
+                        child: Text(note, style: TextStyle(color: context.palette.muted, fontSize: 15)),
                       ),
                     const SizedBox(height: 16),
                     Center(
@@ -155,9 +155,12 @@ class _QrisScreenState extends State<QrisScreen> {
                             const SizedBox(height: 12),
                             Opacity(
                               opacity: expired ? .15 : 1,
-                              child: qr.isNotEmpty
-                                  ? QrImageView(data: qr, size: 260, padding: EdgeInsets.zero)
-                                  : Image.network(img, width: 260, height: 260),
+                              child: ColoredBox(
+                                color: Colors.white,
+                                child: qr.isNotEmpty
+                                    ? QrImageView(data: qr, size: 260, padding: const EdgeInsets.all(16))
+                                    : Image.network(img, width: 260, height: 260),
+                              ),
                             ),
                             const SizedBox(height: 12),
                             Text(widget.session.outletLabel, style: const TextStyle(fontWeight: FontWeight.w600)),
@@ -169,11 +172,11 @@ class _QrisScreenState extends State<QrisScreen> {
                     Row(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
-                        Icon(Icons.circle, size: 10, color: expired ? C.red : C.blue),
+                        Icon(Icons.circle, size: 10, color: expired ? context.palette.problem : context.accent),
                         const SizedBox(width: 8),
                         Text(
                           expired ? (status == 'cancelled' ? 'Dibatalkan' : 'Kedaluwarsa') : 'Menunggu pembayaran · ',
-                          style: const TextStyle(fontSize: 16, color: C.muted),
+                          style: TextStyle(fontSize: 16, color: context.palette.muted),
                         ),
                         if (!expired)
                           Text('$mm:$ss', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
@@ -183,19 +186,19 @@ class _QrisScreenState extends State<QrisScreen> {
                     Container(
                       padding: const EdgeInsets.all(14),
                       decoration: BoxDecoration(
-                        color: C.warnSoft,
+                        color: context.palette.waitSoft,
                         borderRadius: BorderRadius.circular(12),
-                        border: Border.all(color: C.warnLine),
+                        border: Border.all(color: context.palette.warnLine),
                       ),
-                      child: const Row(
+                      child: Row(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Icon(Icons.warning_amber_rounded, color: C.warn),
+                          Icon(Icons.warning_amber_rounded, color: context.palette.wait),
                           SizedBox(width: 10),
                           Expanded(
                             child: Text(
                               'Jangan terima screenshot bukti bayar. Pesanan lunas hanya setelah HP berbunyi.',
-                              style: TextStyle(color: C.warn, fontSize: 15, height: 1.35),
+                              style: TextStyle(color: context.palette.wait, fontSize: 15, height: 1.35),
                             ),
                           ),
                         ],
@@ -213,7 +216,7 @@ class _QrisScreenState extends State<QrisScreen> {
                     ),
                     const SizedBox(width: 12),
                     Expanded(
-                      child: OutlineBtn(label: 'Cek status', color: C.blue, fill: C.blueSoft, onPressed: check),
+                      child: OutlineBtn(label: 'Cek status', color: context.accent, fill: context.accentSoft, onPressed: check),
                     ),
                   ],
                 ),

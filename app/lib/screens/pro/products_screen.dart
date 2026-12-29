@@ -93,7 +93,7 @@ class _ProductsScreenState extends State<ProductsScreen> {
       ),
       floatingActionButton: FloatingActionButton.extended(
         heroTag: 'add-item',
-        backgroundColor: C.accent,
+        backgroundColor: context.accent,
         foregroundColor: Colors.white,
         onPressed: m == null ? null : () => edit(),
         icon: const Icon(Icons.add),
@@ -111,9 +111,9 @@ class _ProductsScreenState extends State<ProductsScreen> {
                     onChanged: (v) => setState(() => query = v),
                   ),
                   if (items.isEmpty)
-                    const Padding(
+                    Padding(
                       padding: EdgeInsets.symmetric(vertical: 32),
-                      child: Text('Belum ada produk. Ketuk + Produk untuk menambah.', style: T.caption, textAlign: TextAlign.center),
+                      child: Text('Belum ada produk. Ketuk + Produk untuk menambah.', style: context.caption, textAlign: TextAlign.center),
                     ),
                   for (final (name, list) in groups) ...[
                     SectionLabel(name),
@@ -156,7 +156,7 @@ class _ItemRow extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text('${it['name']}', style: T.strong.copyWith(color: available ? C.ink : C.ink3)),
+                  Text('${it['name']}', style: T.strong.copyWith(color: available ? context.palette.ink : context.palette.faint)),
                   Text(
                     [
                       outletPrice != null
@@ -165,7 +165,7 @@ class _ItemRow extends StatelessWidget {
                       if (groups.isNotEmpty) groups,
                       if (!available) 'habis',
                     ].join(' · '),
-                    style: T.caption,
+                    style: context.caption,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                   ),
@@ -247,7 +247,7 @@ class _CategoriesState extends State<_Categories> {
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      const Text('Produk di kategori yang dihapus pindah ke "Tanpa kategori".', style: T.caption),
+      Text('Produk di kategori yang dihapus pindah ke "Tanpa kategori".', style: context.caption),
       const SizedBox(height: 8),
       ConstrainedBox(
         constraints: BoxConstraints(maxHeight: MediaQuery.of(context).size.height * .4),
@@ -259,7 +259,7 @@ class _CategoriesState extends State<_Categories> {
                 contentPadding: EdgeInsets.zero,
                 title: Text('${c['name']}', style: T.strong),
                 onTap: () => rename(c),
-                trailing: IconButton(icon: const Icon(Icons.delete_outline, color: C.problem), onPressed: () => remove(c)),
+                trailing: IconButton(icon: Icon(Icons.delete_outline, color: context.palette.problem), onPressed: () => remove(c)),
               ),
           ],
         ),

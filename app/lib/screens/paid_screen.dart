@@ -53,17 +53,17 @@ class _PaidScreenState extends State<PaidScreen> {
     return Listener(
       onPointerDown: (_) => hold(),
       child: Scaffold(
-        backgroundColor: C.paid,
+        backgroundColor: const Color(0xFF15803D),
         body: SafeArea(
           child: Padding(
             padding: const EdgeInsets.all(16),
             child: Column(
               children: [
                 const Spacer(),
-                const CircleAvatar(
+                CircleAvatar(
                   radius: 40,
                   backgroundColor: Colors.white,
-                  child: Icon(Icons.check_rounded, color: C.paid, size: 52),
+                  child: const Icon(Icons.check_rounded, color: Color(0xFF15803D), size: 52),
                 ),
                 const SizedBox(height: 20),
                 Text('Lunas', style: T.title.merge(white)),
@@ -116,7 +116,7 @@ class _PaidScreenState extends State<PaidScreen> {
                       child: SizedBox(
                         height: 56,
                         child: FilledButton(
-                          style: FilledButton.styleFrom(backgroundColor: C.ink),
+                          style: FilledButton.styleFrom(backgroundColor: context.palette.navyInk),
                           onPressed: () => Navigator.of(context).pop(true),
                           child: Text(autoClose?.isActive == true ? 'Lanjut (otomatis)' : 'Lanjut'),
                         ),

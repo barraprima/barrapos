@@ -58,7 +58,7 @@ class _CloseShiftScreenState extends State<CloseShiftScreen> {
     var v = counted ?? 0;
     final r = await showModalBottomSheet<int>(
       context: context,
-      backgroundColor: Colors.white,
+      backgroundColor: context.palette.surface,
       isScrollControlled: true,
       builder: (c) => StatefulBuilder(
         builder: (c, set) => Padding(
@@ -66,7 +66,7 @@ class _CloseShiftScreenState extends State<CloseShiftScreen> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const Text('Uang yang dihitung', style: T.caption),
+              Text('Uang yang dihitung', style: context.caption),
               Amount(v),
               const SizedBox(height: 8),
               Keypad(keyHeight: 52, onKey: (k) => set(() => v = applyKey(v, k, max: 1000000000))),
@@ -147,7 +147,7 @@ class _CloseShiftScreenState extends State<CloseShiftScreen> {
             const Text('Tutup shift'),
             Text(
               '${sh['member_name'] ?? ''} · $opened – ${hm(DateTime.now())}',
-              style: const TextStyle(fontSize: 14, color: C.muted, fontWeight: FontWeight.w400),
+              style: TextStyle(fontSize: 14, color: context.palette.muted, fontWeight: FontWeight.w400),
             ),
           ],
         ),
@@ -168,7 +168,7 @@ class _CloseShiftScreenState extends State<CloseShiftScreen> {
                         KV('Penjualan tunai', rupiah(sh['cash_sales'] as num? ?? 0)),
                         KV('Kas masuk', rupiah(sh['petty_in'] as num? ?? 0)),
                         KV('Kas keluar', '−${rupiah(sh['petty_out'] as num? ?? 0)}'),
-                        const Divider(color: C.line, height: 1),
+                        Divider(color: context.palette.line, height: 1),
                         KV('Seharusnya ada', rupiah(expected), bold: true),
                       ],
                     ),
@@ -182,16 +182,16 @@ class _CloseShiftScreenState extends State<CloseShiftScreen> {
                     child: Container(
                       padding: const EdgeInsets.all(16),
                       decoration: BoxDecoration(
-                        color: Colors.white,
+                        color: context.palette.surface,
                         borderRadius: BorderRadius.circular(12),
-                        border: Border.all(color: counted == null ? C.line : C.blue, width: 2),
+                        border: Border.all(color: counted == null ? context.palette.line : context.accent, width: 2),
                       ),
                       child: Text(
                         counted == null ? 'Ketuk untuk isi' : rupiah(counted!),
                         style: TextStyle(
                           fontSize: 24,
                           fontWeight: FontWeight.w800,
-                          color: counted == null ? C.faint : C.ink,
+                          color: counted == null ? context.palette.faint : context.palette.ink,
                         ),
                       ),
                     ),
@@ -201,7 +201,7 @@ class _CloseShiftScreenState extends State<CloseShiftScreen> {
                     Container(
                       padding: const EdgeInsets.all(14),
                       decoration: BoxDecoration(
-                        color: C.redSoft,
+                        color: context.palette.problemSoft,
                         borderRadius: BorderRadius.circular(12),
                         border: Border.all(color: const Color(0xFFFECACA)),
                       ),
@@ -210,25 +210,25 @@ class _CloseShiftScreenState extends State<CloseShiftScreen> {
                         children: [
                           Row(
                             children: [
-                              const Expanded(
+                              Expanded(
                                 child: Text(
                                   'Selisih',
-                                  style: TextStyle(color: C.red, fontWeight: FontWeight.w700, fontSize: 17),
+                                  style: TextStyle(color: context.palette.problem, fontWeight: FontWeight.w700, fontSize: 17),
                                 ),
                               ),
                               Text(
                                 '${variance > 0 ? '+' : ''}${rupiah(variance)}',
-                                style: const TextStyle(color: C.red, fontWeight: FontWeight.w800, fontSize: 18),
+                                style: TextStyle(color: context.palette.problem, fontWeight: FontWeight.w800, fontSize: 18),
                               ),
                             ],
                           ),
                           const SizedBox(height: 6),
-                          const Text('Alasan selisih (wajib)', style: TextStyle(color: C.red)),
+                          Text('Alasan selisih (wajib)', style: TextStyle(color: context.palette.problem)),
                           const SizedBox(height: 6),
                           DropdownButtonFormField<String>(
                             initialValue: reason,
                             hint: const Text('Pilih alasan'),
-                            decoration: const InputDecoration(fillColor: Colors.white),
+                            decoration: InputDecoration(fillColor: context.palette.surface),
                             items: [for (final r in reasons) DropdownMenuItem(value: r, child: Text(r))],
                             onChanged: (v) => setState(() => reason = v),
                           ),
@@ -237,7 +237,7 @@ class _CloseShiftScreenState extends State<CloseShiftScreen> {
                             TextField(
                               controller: other,
                               maxLength: 200,
-                              decoration: const InputDecoration(fillColor: Colors.white, hintText: 'Tulis alasannya'),
+                              decoration: InputDecoration(fillColor: context.palette.surface, hintText: 'Tulis alasannya'),
                             ),
                           ],
                         ],
@@ -261,7 +261,7 @@ class _CloseShiftScreenState extends State<CloseShiftScreen> {
                     child: PrimaryButton(label: 'Tutup shift', busy: busy, onPressed: counted == null ? null : close),
                   ),
                   const SizedBox(height: 8),
-                  const Text('Laporan shift masuk ke portal pemilik.', style: TextStyle(color: C.muted)),
+                  Text('Laporan shift masuk ke portal pemilik.', style: TextStyle(color: context.palette.muted)),
                 ],
               ),
             ),

@@ -57,6 +57,8 @@ type OptionGroup struct {
 // Item is an item as seen at one outlet (resolved price and stock). The
 // portal also gets BasePrice and the outlet override.
 type Item struct {
+	Sellable     *int64        `json:"sellable,omitempty"`
+	Stock        *stock        `json:"stock,omitempty"`
 	ID           string        `json:"id"`
 	CategoryID   string        `json:"category_id,omitempty"`
 	OutletID     string        `json:"outlet_id,omitempty"` // outlet-only item
@@ -93,9 +95,13 @@ func (s *Service) MenuFor(ctx context.Context, businessID, outletID string, with
 	}
 	rows, err = s.pool.Query(ctx, `
 		select i.id, coalesce(i.category_id, ''), coalesce(i.outlet_id, ''), i.name, i.description, i.base_price,
-		       coalesce(oi.price, i.base_price), oi.price, coalesce(oi.hidden, false), coalesce(oi.available, true), oi.sold_out_at, i.sort
+		       coalesce(oi.price, i.base_price), oi.price, coalesce(oi.hidden, false), coalesce(oi.available, true), oi.sold_out_at, i.sort, st.quantity,st.minimum,st.revision,
+ least(st.quantity,(select min(b.quantity/p.quantity) from catalog.recipe_part p
+ join catalog.stock b on b.outlet_id=p.outlet_id and b.item_id=p.ingredient_id
+ where p.outlet_id=$2 and p.item_id=i.id))
 		from catalog.item i
 		left join catalog.outlet_item oi on oi.item_id = i.id and oi.outlet_id = $2
+		left join catalog.stock st on st.item_id=i.id and st.outlet_id=$2
 		left join catalog.category c on c.id = i.category_id
 		where i.business_id = $1 and i.archived_at is null and (i.outlet_id is null or i.outlet_id = $2)
 		order by coalesce(c.sort, 2147483647), c.name, i.sort, i.name`, businessID, outletID)
@@ -104,8 +110,12 @@ func (s *Service) MenuFor(ctx context.Context, businessID, outletID string, with
 	}
 	items, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (Item, error) {
 		var it Item
+		var qty, minimum, revision *int64
 		err := r.Scan(&it.ID, &it.CategoryID, &it.OutletID, &it.Name, &it.Description, &it.BasePrice,
-			&it.Price, &it.OutletPrice, &it.Hidden, &it.Available, &it.SoldOutAt, &it.Sort)
+			&it.Price, &it.OutletPrice, &it.Hidden, &it.Available, &it.SoldOutAt, &it.Sort, &qty, &minimum, &revision, &it.Sellable)
+		if err == nil && qty != nil {
+			it.Stock = &stock{*qty, *minimum, *revision}
+		}
 		it.OptionGroups = []OptionGroup{}
 		return it, err
 	})

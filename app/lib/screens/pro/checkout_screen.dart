@@ -27,6 +27,14 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
   Session get s => widget.session;
   Cart get cart => s.cart;
 
+  bool canIncrease(CartLine line) {
+    if (line.custom) return true;
+    final id = line.item['id'];
+    final current = s.menu?.items.where((i) => i['id'] == id).firstOrNull ?? line.item;
+    final limit = current['sellable'] as int?;
+    return limit == null || cart.qtyOf(id) < limit;
+  }
+
   Future<void> editTable() async {
     final v = await pickTable(context, s, current: cart.table);
     if (v != null) cart.setTable(v);
@@ -37,14 +45,14 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
     final r = await showModalBottomSheet<int>(
       context: context,
       isScrollControlled: true,
-      backgroundColor: Colors.white,
+      backgroundColor: context.palette.surface,
       builder: (c) => StatefulBuilder(
         builder: (c, set) => Padding(
           padding: const EdgeInsets.all(16),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const Text('Diskon (rupiah)', style: TextStyle(color: C.muted)),
+              Text('Diskon (rupiah)', style: TextStyle(color: context.palette.muted)),
               Text(rupiah(v), style: const TextStyle(fontSize: 32, fontWeight: FontWeight.w800)),
               Keypad(keyHeight: 50, onKey: (k) => set(() => v = applyKey(v, k, max: cart.subtotal))),
               const SizedBox(height: 8),
@@ -63,10 +71,12 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
   /// Creates the order (idempotent for the same cart) and returns it.
   Future<Map<String, dynamic>?> placeOrder() async {
     try {
-      return await s.call(() => s.api.post('/orders', cart.toOrder()));
+      final order = await s.call(() => s.api.post('/orders', cart.toOrder()));
+      s.loadMenu();
+      return order;
     } on ApiError catch (e) {
       if (!mounted) return null;
-      if (e.code == 'sold_out' || e.code == 'item_unavailable') {
+      if (e.code == 'insufficient_stock' || e.code == 'sold_out' || e.code == 'item_unavailable') {
         s.loadMenu();
         showError(context, '${e.message}. Menu diperbarui, periksa pesanan.');
       } else if (e.code == 'plan_required') {
@@ -88,6 +98,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
       if (order == null || !mounted) return;
       await payOrder(context, s, order, method);
     } catch (e) {
+      if (e is ApiError && e.code == 'insufficient_stock') s.loadMenu();
       if (mounted) showError(context, e);
     } finally {
       if (mounted) setState(() => busy = false);
@@ -122,8 +133,10 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
       }
       if (!mounted) return;
       toast(context, 'Disimpan ke ${cart.table}');
+      s.loadMenu();
       cart.clear();
     } catch (e) {
+      if (e is ApiError && e.code == 'insufficient_stock') s.loadMenu();
       if (mounted) showError(context, e);
     } finally {
       if (mounted) setState(() => busy = false);
@@ -138,8 +151,10 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
       await s.call(() => s.api.post('/orders/${target.id}/lines', cart.toAddLines()));
       if (!mounted) return;
       toast(context, 'Pesanan tambahan dikirim ke ${target.label}');
+      s.loadMenu();
       cart.clear();
     } catch (e) {
+      if (e is ApiError && e.code == 'insufficient_stock') s.loadMenu();
       if (mounted) showError(context, e);
     } finally {
       if (mounted) setState(() => busy = false);
@@ -155,13 +170,13 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
         final append = cart.appendTo;
         if (cart.lines.isEmpty && widget.embedded) {
           return Container(
-            color: C.surface,
+            color: context.palette.surface,
             alignment: Alignment.center,
             padding: const EdgeInsets.all(24),
             child: Text(
               append == null ? 'Pilih menu untuk mulai pesanan' : 'Pilih menu untuk ditambah ke ${append.label}',
               textAlign: TextAlign.center,
-              style: T.caption,
+              style: context.caption,
             ),
           );
         }
@@ -173,10 +188,10 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
           });
         }
         return Scaffold(
-          backgroundColor: widget.embedded ? C.surface : null,
+          backgroundColor: widget.embedded ? context.palette.surface : null,
           appBar: AppBar(
             automaticallyImplyLeading: !widget.embedded,
-            backgroundColor: widget.embedded ? C.surface : null,
+            backgroundColor: widget.embedded ? context.palette.surface : null,
             title: Text(append == null ? 'Pesanan baru' : 'Tambah ke ${append.label}'),
             actions: [
               if (append == null)
@@ -224,9 +239,9 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                                           if (l.optionText.isNotEmpty || l.note.isNotEmpty)
                                             Text(
                                               [l.optionText, l.note].where((x) => x.isNotEmpty).join(' · '),
-                                              style: const TextStyle(color: C.muted),
+                                              style: TextStyle(color: context.palette.muted),
                                             ),
-                                          Text(rupiah(l.total), style: const TextStyle(color: C.muted)),
+                                          Text(rupiah(l.total), style: TextStyle(color: context.palette.muted)),
                                         ],
                                       ),
                                     ),
@@ -243,13 +258,13 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                                       ),
                                     ),
                                     IconButton.outlined(
-                                      onPressed: () => cart.setQty(l, l.qty + 1),
+                                      onPressed: canIncrease(l) ? () => cart.setQty(l, l.qty + 1) : null,
                                       icon: const Icon(Icons.add),
                                     ),
                                   ],
                                 ),
                               ),
-                              const Divider(height: 1, color: C.line),
+                              Divider(height: 1, color: context.palette.line),
                             ],
                             if (append == null)
                               TextButton.icon(
@@ -271,7 +286,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                               if (t.service > 0)
                                 KV('Service ${s.serviceBp / 100}%'.replaceAll('.0%', '%'), rupiah(t.service)),
                               if (t.tax > 0) KV('PB1 ${s.pb1Bp / 100}%'.replaceAll('.0%', '%'), rupiah(t.tax)),
-                              const Divider(color: C.line, height: 1),
+                              Divider(color: context.palette.line, height: 1),
                               KV('Total', rupiah(t.total), bold: true),
                             ],
                           ),

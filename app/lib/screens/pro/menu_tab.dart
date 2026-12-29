@@ -36,16 +36,25 @@ class _MenuTabState extends State<MenuTab> {
 
   Future<void> tap(Map<String, dynamic> item) async {
     if (item['available'] == false) return showError(context, '${item['name']} sedang habis');
+    final stock = item['sellable'] as int?;
+    if (stock != null && widget.session.cart.qtyOf(item['id']) >= stock) {
+      return showError(context, 'Stok tersisa $stock unit.');
+    }
     final groups = (item['option_groups'] as List? ?? []);
     if (groups.isEmpty) {
       widget.session.cart.add(CartLine(item: item, options: []));
       return;
     }
-    final line = await showOptionSheet(context, item);
+    final line = await showOptionSheet(
+      context,
+      item,
+      limit: stock == null ? null : stock - widget.session.cart.qtyOf(item['id']),
+    );
     if (line != null) widget.session.cart.add(line);
   }
 
   Future<void> toggleSoldOut(Map<String, dynamic> item) async {
+    if (item['sellable'] == 0) return showError(context, 'Tambahkan stok di Inventori.');
     final available = item['available'] != false;
     final ok = await showDialog<bool>(
       context: context,
@@ -99,12 +108,17 @@ class _MenuTabState extends State<MenuTab> {
                 Container(
                   margin: const EdgeInsets.fromLTRB(16, 0, 16, 8),
                   padding: const EdgeInsets.fromLTRB(14, 4, 4, 4),
-                  decoration: BoxDecoration(color: C.waitSoft, borderRadius: BorderRadius.circular(12)),
+                  decoration: BoxDecoration(color: context.palette.waitSoft, borderRadius: BorderRadius.circular(12)),
                   child: Row(
                     children: [
-                      const Icon(Icons.add_circle_outline, color: C.wait, size: 20),
+                      Icon(Icons.add_circle_outline, color: context.palette.wait, size: 20),
                       const SizedBox(width: 8),
-                      Expanded(child: Text('Menambah pesanan ${append.label}', style: T.strong.copyWith(color: C.wait))),
+                      Expanded(
+                        child: Text(
+                          'Menambah pesanan ${append.label}',
+                          style: T.strong.copyWith(color: context.palette.wait),
+                        ),
+                      ),
                       TextButton(onPressed: s.cart.clear, child: const Text('Batal')),
                     ],
                   ),
@@ -123,7 +137,7 @@ class _MenuTabState extends State<MenuTab> {
         return Row(
           children: [
             Expanded(flex: 62, child: page),
-            Container(width: 1, color: C.line),
+            Container(width: 1, color: context.palette.line),
             Expanded(flex: 38, child: CheckoutScreen(session: s, embedded: true)),
           ],
         );
@@ -133,80 +147,80 @@ class _MenuTabState extends State<MenuTab> {
 
   Widget _menuBody(BuildContext context, Session s, MenuData? menu, List<Map<String, dynamic>> items) =>
       loading && menu == null
-              ? const Center(child: CircularProgressIndicator())
-              : menu == null || menu.items.isEmpty
-              ? const Padding(
-                  padding: EdgeInsets.all(24),
-                  child: Text(
-                    'Menu masih kosong. Pemilik atau manajer bisa menambah produk di Lainnya → Produk.',
-                    style: TextStyle(color: C.muted, fontSize: 16),
+      ? const Center(child: CircularProgressIndicator())
+      : menu == null || menu.items.isEmpty
+      ? Padding(
+          padding: EdgeInsets.all(24),
+          child: Text(
+            'Menu masih kosong. Pemilik atau manajer bisa menambah produk di Lainnya → Produk.',
+            style: TextStyle(color: context.palette.muted, fontSize: 16),
+          ),
+        )
+      : RefreshIndicator(
+          onRefresh: reload,
+          child: CustomScrollView(
+            slivers: [
+              SliverPadding(
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+                sliver: SliverToBoxAdapter(
+                  child: TextField(
+                    decoration: const InputDecoration(prefixIcon: Icon(Icons.search), hintText: 'Cari menu'),
+                    onChanged: (v) => setState(() => query = v),
                   ),
-                )
-              : RefreshIndicator(
-                  onRefresh: reload,
-                  child: CustomScrollView(
-                    slivers: [
-                      SliverPadding(
-                        padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-                        sliver: SliverToBoxAdapter(
-                          child: TextField(
-                            decoration: const InputDecoration(prefixIcon: Icon(Icons.search), hintText: 'Cari menu'),
-                            onChanged: (v) => setState(() => query = v),
+                ),
+              ),
+              SliverToBoxAdapter(
+                child: SizedBox(
+                  height: 56,
+                  child: ListView(
+                    scrollDirection: Axis.horizontal,
+                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                    children: [
+                      for (final (id, name) in [
+                        ('', 'Semua'),
+                        for (final c in menu.categories) ('${c['id']}', '${c['name']}'),
+                      ])
+                        Padding(
+                          padding: const EdgeInsets.only(right: 8),
+                          child: ChoiceChip(
+                            label: Text(name),
+                            selected: category == id,
+                            showCheckmark: false,
+                            selectedColor: context.palette.navyInk,
+                            labelStyle: TextStyle(
+                              color: category == id ? Colors.white : context.palette.muted,
+                              fontWeight: FontWeight.w600,
+                            ),
+                            backgroundColor: context.palette.surface,
+                            side: BorderSide(color: context.palette.line),
+                            shape: const StadiumBorder(),
+                            onSelected: (_) => setState(() => category = id),
                           ),
                         ),
-                      ),
-                      SliverToBoxAdapter(
-                        child: SizedBox(
-                          height: 56,
-                          child: ListView(
-                            scrollDirection: Axis.horizontal,
-                            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-                            children: [
-                              for (final (id, name) in [
-                                ('', 'Semua'),
-                                for (final c in menu.categories) ('${c['id']}', '${c['name']}'),
-                              ])
-                                Padding(
-                                  padding: const EdgeInsets.only(right: 8),
-                                  child: ChoiceChip(
-                                    label: Text(name),
-                                    selected: category == id,
-                                    showCheckmark: false,
-                                    selectedColor: C.ink,
-                                    labelStyle: TextStyle(
-                                      color: category == id ? Colors.white : C.muted,
-                                      fontWeight: FontWeight.w600,
-                                    ),
-                                    backgroundColor: Colors.white,
-                                    side: const BorderSide(color: C.line),
-                                    shape: const StadiumBorder(),
-                                    onSelected: (_) => setState(() => category = id),
-                                  ),
-                                ),
-                            ],
-                          ),
-                        ),
-                      ),
-                      SliverPadding(
-                        padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-                        sliver: SliverGrid.count(
-                          crossAxisCount: MediaQuery.of(context).size.width >= 900
-                              ? 4
-                              : MediaQuery.of(context).size.width >= 600
-                              ? 3
-                              : 2,
-                          mainAxisSpacing: 10,
-                          crossAxisSpacing: 10,
-                          childAspectRatio: 1.75,
-                          children: [
-                            for (final i in items)
-                              _ItemTile(i, s.cart.qtyOf('${i['id']}'), () => tap(i), () => toggleSoldOut(i)),
-                          ],
-                        ),
-                      ),
                     ],
                   ),
-                );
+                ),
+              ),
+              SliverPadding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                sliver: SliverGrid.count(
+                  crossAxisCount: MediaQuery.of(context).size.width >= 900
+                      ? 4
+                      : MediaQuery.of(context).size.width >= 600
+                      ? 3
+                      : 2,
+                  mainAxisSpacing: 10,
+                  crossAxisSpacing: 10,
+                  childAspectRatio: 1.75,
+                  children: [
+                    for (final i in items)
+                      _ItemTile(i, s.cart.qtyOf('${i['id']}'), () => tap(i), () => toggleSoldOut(i)),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        );
 
   Widget? _cartBar(BuildContext context, Session s) {
     if (s.cart.count == 0) return null;
@@ -215,7 +229,7 @@ class _MenuTabState extends State<MenuTab> {
       child: Padding(
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
         child: Material(
-          color: C.ink,
+          color: context.palette.navyInk,
           borderRadius: BorderRadius.circular(14),
           elevation: 6,
           shadowColor: const Color(0x1A17181C),
@@ -231,14 +245,19 @@ class _MenuTabState extends State<MenuTab> {
                     Expanded(
                       child: Text(
                         '${s.cart.count} item · ${rupiah(s.cart.subtotal)}',
-                        style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w700, fontFeatures: tnum),
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 16,
+                          fontWeight: FontWeight.w700,
+                          fontFeatures: tnum,
+                        ),
                       ),
                     ),
                     Text(
                       append == null ? 'Lanjut' : 'Kirim',
-                      style: const TextStyle(color: C.accent, fontSize: 16, fontWeight: FontWeight.w700),
+                      style: TextStyle(color: context.accent, fontSize: 16, fontWeight: FontWeight.w700),
                     ),
-                    const Icon(Icons.arrow_forward, color: C.accent, size: 20),
+                    Icon(Icons.arrow_forward, color: context.accent, size: 20),
                   ],
                 ),
               ),
@@ -260,10 +279,10 @@ class _ItemTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final soldOut = item['available'] == false;
     return Material(
-      color: soldOut ? C.field : Colors.white,
+      color: soldOut ? context.palette.field : context.palette.surface,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(14),
-        side: BorderSide(color: qty > 0 ? C.blue : C.line, width: qty > 0 ? 2 : 1),
+        side: BorderSide(color: qty > 0 ? context.accent : context.palette.line, width: qty > 0 ? 2 : 1),
       ),
       child: InkWell(
         borderRadius: BorderRadius.circular(14),
@@ -282,28 +301,38 @@ class _ItemTile extends StatelessWidget {
                       '${item['name']}',
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
-                      style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: soldOut ? C.muted : C.ink),
+                      style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w600,
+                        color: soldOut ? context.palette.muted : context.palette.ink,
+                      ),
                     ),
                   ),
                   if (qty > 0)
                     CircleAvatar(
                       radius: 12,
-                      backgroundColor: C.blue,
+                      backgroundColor: context.accent,
                       child: Text('$qty', style: const TextStyle(color: Colors.white, fontSize: 13)),
                     ),
                   if (soldOut)
                     Container(
                       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                      decoration: BoxDecoration(color: C.line, borderRadius: BorderRadius.circular(10)),
-                      child: const Text(
+                      decoration: BoxDecoration(color: context.palette.line, borderRadius: BorderRadius.circular(10)),
+                      child: Text(
                         'Habis',
-                        style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: C.muted),
+                        style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: context.palette.muted),
                       ),
                     ),
                 ],
               ),
               const Spacer(),
-              Text(rupiah(item['price'] as num), style: TextStyle(color: soldOut ? C.faint : C.muted, fontSize: 15)),
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  [rupiah(item['price'] as num), if (item['sellable'] != null) 'Stok ${item['sellable']}'].join(' · '),
+                  style: TextStyle(color: soldOut ? context.palette.faint : context.palette.muted, fontSize: 15),
+                ),
+              ),
             ],
           ),
         ),

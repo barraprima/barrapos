@@ -77,7 +77,7 @@ class _ShiftTabState extends State<ShiftTab> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Text('Seharusnya ada di laci', style: T.caption),
+                      Text('Seharusnya ada di laci', style: context.caption),
                       const SizedBox(height: 6),
                       Amount(n('expected_cash')),
                       const SizedBox(height: 12),
@@ -90,7 +90,7 @@ class _ShiftTabState extends State<ShiftTab> {
                   ),
                 ),
                 const SizedBox(height: 8),
-                const Text('QRIS masuk langsung ke rekening, tidak ke laci.', style: T.caption),
+                Text('QRIS masuk langsung ke rekening, tidak ke laci.', style: context.caption),
                 const SectionLabel('Kas kecil'),
                 Row(
                   children: [
@@ -117,12 +117,12 @@ class _ShiftTabState extends State<ShiftTab> {
                               [hm(DateTime.parse('${m['occurred_at']}')), '${m['note'] ?? ''}']
                                   .where((x) => x.isNotEmpty)
                                   .join(' · '),
-                              style: T.caption,
+                              style: context.caption,
                             ),
                             trailing: Text(
                               '${m['direction'] == 'out' ? '−' : '+'}${rupiah(m['amount'] as num)}',
                               style: T.strong.copyWith(
-                                color: m['direction'] == 'out' ? C.problem : C.paid,
+                                color: m['direction'] == 'out' ? context.palette.problem : context.palette.paid,
                                 fontFeatures: tnum,
                               ),
                             ),
@@ -132,7 +132,7 @@ class _ShiftTabState extends State<ShiftTab> {
                     ),
                   )
                 else
-                  const Text('Belum ada kas kecil di shift ini. Contoh: beli es batu, gas, tukar uang kecil.', style: T.caption),
+                  Text('Belum ada kas kecil di shift ini. Contoh: beli es batu, gas, tukar uang kecil.', style: context.caption),
                 const SizedBox(height: 28),
                 PrimaryButton(
                   label: 'Tutup shift',
@@ -145,10 +145,10 @@ class _ShiftTabState extends State<ShiftTab> {
                   },
                 ),
                 const SizedBox(height: 8),
-                const Text(
+                Text(
                   'Ganti kasir tidak menutup shift. Uang di laci tetap tercatat di shift ini.',
                   textAlign: TextAlign.center,
-                  style: T.caption,
+                  style: context.caption,
                 ),
               ],
             ),
@@ -220,9 +220,9 @@ class _PettyFormState extends State<_PettyForm> {
                 label: Text(label),
                 selected: category == k,
                 showCheckmark: false,
-                selectedColor: C.accentSoft,
-                side: BorderSide(color: category == k ? C.accent : C.line),
-                labelStyle: TextStyle(color: category == k ? C.accentDeep : C.ink2, fontWeight: FontWeight.w600),
+                selectedColor: context.accentSoft,
+                side: BorderSide(color: category == k ? context.accent : context.palette.line),
+                labelStyle: TextStyle(color: category == k ? context.accentDeep : context.palette.muted, fontWeight: FontWeight.w600),
                 onSelected: (_) => setState(() => category = k),
               ),
           ],

@@ -80,8 +80,10 @@ func Build(cfg config.Config, pool *pgxpool.Pool, runJobs bool, opts Options) (*
 	if err != nil {
 		return nil, err
 	}
+	doku := payments.NewDOKU()
 	a.Providers = payments.NewRegistry(
 		payments.Sandbox{Secret: cfg.SandboxSecret},
+		doku,
 		payments.Midtrans{BaseURL: cfg.MidtransBaseURL, HookBaseURL: cfg.HookBaseURL, Acquirer: cfg.MidtransAcquirer},
 	)
 	a.Accounts = payments.NewAccounts(pool, box, a.Providers, outlets)
@@ -115,6 +117,7 @@ func Build(cfg config.Config, pool *pgxpool.Pool, runJobs bool, opts Options) (*
 	}
 	river.AddWorker(workers, payments.NewProcessWebhookWorker(pool, a.Providers, onPaid))
 	river.AddWorker(workers, payments.NewExpireIntentsWorker(pool))
+	river.AddWorker(workers, payments.NewQueryDOKUWorker(pool, a.Accounts, doku, getQueue))
 	river.AddWorker(workers, payments.NewCancelProviderQRWorker(pool, a.Providers, a.Accounts))
 	river.AddWorker(workers, push.NewAnnounceWorker(pool, getQueue, deviceAdapter{a.Devices}, waker, settings))
 	river.AddWorker(workers, push.NewCheckAckWorker(pool, getQueue, waker, settings))
@@ -439,14 +442,14 @@ func (d deviceAdapter) AuthenticateDevice(ctx context.Context, token string) (pu
 
 var _ push.HealthSink = (*device.Service)(nil)
 
-type menuAdapter struct{ c *catalog.Service }
+type menuAdapter struct{ *catalog.Service }
 
 func (m menuAdapter) Price(ctx context.Context, businessID, outletID string, lines []orders.LineRequest) ([]orders.PricedLine, error) {
 	req := make([]catalog.LineRequest, len(lines))
 	for i, l := range lines {
 		req[i] = catalog.LineRequest{ItemID: l.ItemID, Qty: l.Qty, OptionIDs: l.OptionIDs, Note: l.Note}
 	}
-	priced, err := m.c.Price(ctx, businessID, outletID, req)
+	priced, err := m.Service.Price(ctx, businessID, outletID, req)
 	out := make([]orders.PricedLine, len(priced))
 	for i, p := range priced {
 		opts := make([]orders.Option, len(p.Options))

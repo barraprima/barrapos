@@ -6,9 +6,11 @@ import '../core/session.dart';
 import '../ui/theme.dart';
 import '../ui/widgets.dart';
 import 'entry/pin_pad.dart';
+import 'device_style_screen.dart';
 import 'feed_tab.dart';
 import 'health_screen.dart';
 import 'home_shell.dart';
+import 'pro/inventory_screen.dart';
 import 'pro/printer_screen.dart';
 import 'pro/products_screen.dart';
 
@@ -57,7 +59,7 @@ class _MoreTabState extends State<MoreTab> {
               ),
             ),
             const SizedBox(height: 8),
-            Center(child: Text('Berlaku sampai ${hm(DateTime.parse('${p['expires_at']}'))}', style: T.caption)),
+            Center(child: Text('Berlaku sampai ${hm(DateTime.parse('${p['expires_at']}'))}', style: context.caption)),
             const SizedBox(height: 20),
             PrimaryButton(label: 'Selesai', onPressed: () => Navigator.pop(c)),
           ],
@@ -77,7 +79,7 @@ class _MoreTabState extends State<MoreTab> {
         actions: [
           TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Batal')),
           FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: C.red),
+            style: FilledButton.styleFrom(backgroundColor: const Color(0xFFB42318)),
             onPressed: () => Navigator.pop(c, true),
             child: const Text('Lepas'),
           ),
@@ -110,10 +112,10 @@ class _MoreTabState extends State<MoreTab> {
                 },
               ),
               _Item(
-                icon: Icons.volume_up_outlined,
-                title: 'Suara pengumuman',
-                sub: s.speak ? 'Nominal diucapkan setelah bunyi' : 'Hanya bunyi, tanpa ucapan nominal',
-                trailing: Switch(value: s.speak, onChanged: s.setSpeak),
+                icon: Icons.tune_rounded,
+                title: 'Suara & tampilan',
+                sub: 'Nada pembayaran, ucapan nominal, warna',
+                onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => DeviceStyleScreen(session: s))),
               ),
             ]),
             if (s.pro) ...[
@@ -123,8 +125,15 @@ class _MoreTabState extends State<MoreTab> {
                   _Item(
                     icon: Icons.restaurant_menu,
                     title: 'Produk',
-                    sub: 'Tambah dan ubah menu, harga, pilihan, stok',
+                    sub: 'Tambah dan ubah menu, harga, dan pilihan',
                     onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => ProductsScreen(session: s))),
+                  ),
+                if (s.manages)
+                  _Item(
+                    icon: Icons.inventory_2_outlined,
+                    title: 'Inventori',
+                    sub: 'Stok masuk, keluar, opname, dan riwayat',
+                    onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => InventoryScreen(session: s))),
                   ),
                 if (s.manages)
                   _Item(
@@ -222,7 +231,7 @@ class _Label extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.fromLTRB(4, 20, 4, 10),
-    child: Text(text.toUpperCase(), style: T.label),
+    child: Text(text.toUpperCase(), style: context.sectionLabel),
   );
 }
 
@@ -232,25 +241,24 @@ class _Group extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Container(
     decoration: BoxDecoration(
-      color: Colors.white,
+      color: context.palette.surface,
       borderRadius: BorderRadius.circular(14),
-      border: Border.all(color: C.line),
+      border: Border.all(color: context.palette.line),
     ),
     child: Column(
       children: [
-        for (var i = 0; i < items.length; i++) ...[if (i > 0) const Divider(height: 1, color: C.line), items[i]],
+        for (var i = 0; i < items.length; i++) ...[if (i > 0) Divider(height: 1, color: context.palette.line), items[i]],
       ],
     ),
   );
 }
 
 class _Item extends StatelessWidget {
-  const _Item({required this.icon, required this.title, required this.sub, this.badge, this.onTap, this.trailing});
+  const _Item({required this.icon, required this.title, required this.sub, this.badge, this.onTap});
   final IconData icon;
   final String title, sub;
   final String? badge;
   final VoidCallback? onTap;
-  final Widget? trailing;
 
   @override
   Widget build(BuildContext context) => InkWell(
@@ -262,8 +270,8 @@ class _Item extends StatelessWidget {
           Container(
             width: 44,
             height: 44,
-            decoration: BoxDecoration(color: C.field, borderRadius: BorderRadius.circular(10)),
-            child: Icon(icon, color: C.muted),
+            decoration: BoxDecoration(color: context.palette.field, borderRadius: BorderRadius.circular(10)),
+            child: Icon(icon, color: context.palette.muted),
           ),
           const SizedBox(width: 14),
           Expanded(
@@ -271,21 +279,20 @@ class _Item extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(title, style: T.strong),
-                Text(sub, style: T.caption),
+                Text(sub, style: context.caption),
               ],
             ),
           ),
           if (badge != null)
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-              decoration: BoxDecoration(color: C.warnSoft, borderRadius: BorderRadius.circular(20)),
+              decoration: BoxDecoration(color: context.palette.waitSoft, borderRadius: BorderRadius.circular(20)),
               child: Text(
                 badge!,
-                style: const TextStyle(color: C.warn, fontWeight: FontWeight.w700, fontSize: 13),
+                style: TextStyle(color: context.palette.wait, fontWeight: FontWeight.w700, fontSize: 13),
               ),
             ),
-          ?trailing,
-          if (onTap != null && trailing == null) const Icon(Icons.chevron_right, color: C.faint),
+          if (onTap != null) Icon(Icons.chevron_right, color: context.palette.faint),
         ],
       ),
     ),
@@ -430,7 +437,7 @@ class _TablesState extends State<_Tables> {
               const SizedBox(height: 12),
               TextField(controller: text, maxLines: 14, decoration: const InputDecoration(hintText: 'Satu meja per baris')),
               const SizedBox(height: 8),
-              const Text('Urutan di sini sama dengan urutan di Pesanan. Nama bebas, mis. Teras 1.', style: T.caption),
+              Text('Urutan di sini sama dengan urutan di Pesanan. Nama bebas, mis. Teras 1.', style: context.caption),
             ],
           ),
     bottomNavigationBar: SafeArea(

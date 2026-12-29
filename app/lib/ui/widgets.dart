@@ -5,7 +5,7 @@ import '../core/api.dart';
 import '../core/format.dart';
 import 'theme.dart';
 
-/// White rounded card with a light border, as in the mockups.
+/// Rounded card using the active theme surface and border.
 class Panel extends StatelessWidget {
   const Panel({super.key, required this.child, this.padding = const EdgeInsets.all(16), this.color});
   final Widget child;
@@ -16,9 +16,9 @@ class Panel extends StatelessWidget {
   Widget build(BuildContext context) => Container(
     padding: padding,
     decoration: BoxDecoration(
-      color: color ?? Colors.white,
+      color: color ?? context.palette.surface,
       borderRadius: BorderRadius.circular(14),
-      border: Border.all(color: C.line),
+      border: Border.all(color: context.palette.line),
     ),
     child: child,
   );
@@ -36,9 +36,9 @@ class PrimaryButton extends StatelessWidget {
     height: 56,
     child: FilledButton(
       style: FilledButton.styleFrom(
-        backgroundColor: C.accent,
-        disabledBackgroundColor: C.surface2,
-        disabledForegroundColor: C.ink3,
+        backgroundColor: context.accent,
+        disabledBackgroundColor: context.palette.field,
+        disabledForegroundColor: context.palette.faint,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
         textStyle: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
       ),
@@ -61,11 +61,11 @@ class PrimaryButton extends StatelessWidget {
 }
 
 class OutlineBtn extends StatelessWidget {
-  const OutlineBtn({super.key, required this.label, this.onPressed, this.icon, this.color = C.ink, this.fill});
+  const OutlineBtn({super.key, required this.label, this.onPressed, this.icon, this.color, this.fill});
   final String label;
   final VoidCallback? onPressed;
   final IconData? icon;
-  final Color color;
+  final Color? color;
   final Color? fill;
 
   @override
@@ -73,9 +73,9 @@ class OutlineBtn extends StatelessWidget {
     height: 56,
     child: OutlinedButton(
       style: OutlinedButton.styleFrom(
-        foregroundColor: color,
-        backgroundColor: fill ?? Colors.white,
-        side: BorderSide(color: color == C.ink ? C.line : color, width: color == C.ink ? 1 : 1.5),
+        foregroundColor: color ?? context.palette.ink,
+        backgroundColor: fill ?? context.palette.surface,
+        side: BorderSide(color: color ?? context.palette.line, width: color == null ? 1 : 1.5),
         padding: const EdgeInsets.symmetric(horizontal: 12),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
         textStyle: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
@@ -115,8 +115,8 @@ class Keypad extends StatelessWidget {
               ? const SizedBox()
               : TextButton(
                   style: TextButton.styleFrom(
-                    backgroundColor: C.surface2,
-                    foregroundColor: C.ink,
+                    backgroundColor: context.palette.field,
+                    foregroundColor: context.palette.ink,
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                   ),
                   onPressed: () {
@@ -192,11 +192,11 @@ class StatusPill extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final (label, fg, bg) = switch (status) {
-      'paid' || 'lunas' => ('Lunas', C.paid, C.paidSoft),
-      'awaiting_payment' || 'pending' || 'open' => ('Menunggu', C.wait, C.waitSoft),
-      'cancelled' || 'expired' => ('Batal', C.ink2, C.surface2),
-      'failed' || 'refused' => ('Ditolak', C.problem, C.problemSoft),
-      _ => (status, C.ink2, C.surface2),
+      'paid' || 'lunas' => ('Lunas', context.palette.paid, context.palette.paidSoft),
+      'awaiting_payment' || 'pending' || 'open' => ('Menunggu', context.palette.wait, context.palette.waitSoft),
+      'cancelled' || 'expired' => ('Batal', context.palette.muted, context.palette.field),
+      'failed' || 'refused' => ('Ditolak', context.palette.problem, context.palette.problemSoft),
+      _ => (status, context.palette.muted, context.palette.field),
     };
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
@@ -222,10 +222,10 @@ class Avatar extends StatelessWidget {
     width: size,
     height: size,
     alignment: Alignment.center,
-    decoration: const BoxDecoration(color: C.accentSoft, shape: BoxShape.circle),
+    decoration: BoxDecoration(color: context.accentSoft, shape: BoxShape.circle),
     child: Text(
       initials(name),
-      style: TextStyle(fontFamily: display, fontSize: size * .38, fontWeight: FontWeight.w700, color: C.accentDeep),
+      style: TextStyle(fontFamily: display, fontSize: size * .38, fontWeight: FontWeight.w700, color: context.accentDeep),
     ),
   );
 }
@@ -239,7 +239,7 @@ class Segmented extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Container(
     padding: const EdgeInsets.all(4),
-    decoration: BoxDecoration(color: C.surface2, borderRadius: BorderRadius.circular(12)),
+    decoration: BoxDecoration(color: context.palette.field, borderRadius: BorderRadius.circular(12)),
     child: Row(
       children: [
         for (final (v, label) in options)
@@ -252,7 +252,7 @@ class Segmented extends StatelessWidget {
                 height: 40,
                 alignment: Alignment.center,
                 decoration: BoxDecoration(
-                  color: v == value ? C.surface : Colors.transparent,
+                  color: v == value ? context.palette.surface : Colors.transparent,
                   borderRadius: BorderRadius.circular(9),
                   boxShadow: v == value
                       ? const [BoxShadow(color: Color(0x1417181C), blurRadius: 6, offset: Offset(0, 2))]
@@ -260,7 +260,7 @@ class Segmented extends StatelessWidget {
                 ),
                 child: Text(
                   label,
-                  style: TextStyle(fontWeight: FontWeight.w600, color: v == value ? C.ink : C.ink2),
+                  style: TextStyle(fontWeight: FontWeight.w600, color: v == value ? context.palette.ink : context.palette.muted),
                 ),
               ),
             ),
@@ -296,6 +296,10 @@ Future<R?> showSheet<R>(BuildContext context, {required String title, required W
 
 String _friendly(ApiError e) {
   switch (e.code) {
+    case 'stock_changed':
+      return 'Stok berubah. Buka kembali produk dan periksa jumlahnya.';
+    case 'insufficient_stock':
+      return e.message;
     case 'offline':
       return 'Tidak ada koneksi internet. Coba lagi.';
     case 'invalid_pin':
@@ -338,7 +342,7 @@ class SectionLabel extends StatelessWidget {
     padding: const EdgeInsets.fromLTRB(4, 20, 4, 10),
     child: Text(
       text.toUpperCase(),
-      style: T.label,
+      style: context.sectionLabel,
     ),
   );
 }
@@ -356,12 +360,12 @@ class KV extends StatelessWidget {
         Expanded(
           child: Text(
             k,
-            style: TextStyle(fontSize: 15, color: bold ? C.ink : C.muted, fontWeight: bold ? FontWeight.w700 : null),
+            style: TextStyle(fontSize: 15, color: bold ? context.palette.ink : context.palette.muted, fontWeight: bold ? FontWeight.w700 : null),
           ),
         ),
         Text(
           v,
-          style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: color ?? C.ink),
+          style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: color ?? context.palette.ink),
         ),
       ],
     ),

@@ -6,16 +6,18 @@ import '../../ui/theme.dart';
 import '../../ui/widgets.dart';
 
 /// Pick variants and add-ons for an item. Returns the cart line.
-Future<CartLine?> showOptionSheet(BuildContext context, Map<String, dynamic> item) => showModalBottomSheet<CartLine>(
-  context: context,
-  isScrollControlled: true,
-  backgroundColor: Colors.white,
-  shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
-  builder: (_) => _OptionSheet(item: item),
-);
+Future<CartLine?> showOptionSheet(BuildContext context, Map<String, dynamic> item, {int? limit}) =>
+    showModalBottomSheet<CartLine>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: context.palette.surface,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+      builder: (_) => _OptionSheet(item: item, limit: limit),
+    );
 
 class _OptionSheet extends StatefulWidget {
-  const _OptionSheet({required this.item});
+  const _OptionSheet({required this.item, this.limit});
+  final int? limit;
   final Map<String, dynamic> item;
   @override
   State<_OptionSheet> createState() => _OptionSheetState();
@@ -62,7 +64,7 @@ class _OptionSheetState extends State<_OptionSheet> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text('${widget.item['name']}', style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700)),
-          Text(rupiah(widget.item['price'] as num), style: const TextStyle(color: C.muted)),
+          Text(rupiah(widget.item['price'] as num), style: TextStyle(color: context.palette.muted)),
           Flexible(
             child: ListView(
               shrinkWrap: true,
@@ -71,7 +73,7 @@ class _OptionSheetState extends State<_OptionSheet> {
                   const SizedBox(height: 14),
                   Text(
                     '${g['name']}${(g['min_select'] as num) >= 1 ? ' (wajib)' : ' (opsional${(g['max_select'] as num) > 1 ? ', maks ${g['max_select']}' : ''})'}',
-                    style: const TextStyle(fontWeight: FontWeight.w700, color: C.muted),
+                    style: TextStyle(fontWeight: FontWeight.w700, color: context.palette.muted),
                   ),
                   Wrap(
                     spacing: 8,
@@ -84,8 +86,10 @@ class _OptionSheetState extends State<_OptionSheet> {
                           ),
                           selected: picked['${g['id']}']!.contains('${o['id']}'),
                           showCheckmark: false,
-                          selectedColor: C.blueSoft,
-                          side: BorderSide(color: picked['${g['id']}']!.contains('${o['id']}') ? C.blue : C.line),
+                          selectedColor: context.accentSoft,
+                          side: BorderSide(
+                            color: picked['${g['id']}']!.contains('${o['id']}') ? context.accent : context.palette.line,
+                          ),
                           onSelected: (on) => setState(() {
                             final set = picked['${g['id']}']!;
                             if ((g['max_select'] as num) == 1) {
@@ -121,7 +125,10 @@ class _OptionSheetState extends State<_OptionSheet> {
                 padding: const EdgeInsets.symmetric(horizontal: 14),
                 child: Text('$qty', style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700)),
               ),
-              IconButton.outlined(onPressed: () => setState(() => qty++), icon: const Icon(Icons.add)),
+              IconButton.outlined(
+                onPressed: widget.limit != null && qty >= widget.limit! ? null : () => setState(() => qty++),
+                icon: const Icon(Icons.add),
+              ),
               const SizedBox(width: 12),
               Expanded(
                 child: PrimaryButton(

@@ -79,6 +79,9 @@ func (s *StaticQRs) Create(ctx context.Context, businessID string, in NewStaticQ
 		}
 		in.Provider = provider
 	}
+	if in.Provider == "doku" {
+		return StaticQR{}, httpx.BadRequest("DOKU supports dynamic QRIS only")
+	}
 	if in.Provider == "" || in.ProviderQRRef == "" {
 		return StaticQR{}, httpx.BadRequest("provider (or account_id) and provider_qr_ref are required")
 	}

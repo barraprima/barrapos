@@ -42,6 +42,36 @@ class Session extends ChangeNotifier {
   Map<String, dynamic>? shift;
   String connection = 'stopped'; // from the soundbox service
   bool speak = true;
+  String voice = '';
+  String speechStyle = 'normal';
+
+  Future<void> setSpeechStyle(String id) async {
+    await Native.setSpeechStyle(id);
+    speechStyle = id;
+    notifyListeners();
+  }
+
+  List<String> voices = [];
+
+  Future<void> setVoice(String id) async {
+    await Native.setVoice(id);
+    voice = id;
+    notifyListeners();
+  }
+
+  String chime = 'classic';
+  final palette = ValueNotifier<String>('navy');
+
+  Future<void> setPalette(String id) async {
+    await _prefs?.setString('palette', id);
+    palette.value = id;
+  }
+
+  Future<void> setChime(String id) async {
+    await Native.setChime(id);
+    chime = id;
+    notifyListeners();
+  }
 
   /// Intent shown on the QRIS screen; that screen handles its own payment.
   String? showingIntent;
@@ -100,8 +130,12 @@ class Session extends ChangeNotifier {
 
   Future<void> init() async {
     _prefs = await SharedPreferences.getInstance();
+    palette.value = _prefs!.getString('palette') ?? 'navy';
     Native.events().listen((e) {
-      if (e['type'] == 'state') {
+      if (e['type'] == 'voices') {
+        voices = List<String>.from(e['voices'] as List);
+        notifyListeners();
+      } else if (e['type'] == 'state') {
         connection = '${e['state']}';
         if (connection == 'revoked') {
           unpair();
@@ -113,6 +147,10 @@ class Session extends ChangeNotifier {
       }
     });
     final st = await Native.status();
+    voice = st['voice'] as String? ?? '';
+    speechStyle = st['speechStyle'] as String? ?? 'normal';
+    voices = List<String>.from(st['voices'] as List? ?? []);
+    chime = st['chime'] as String? ?? 'classic';
     speak = st['speak'] as bool? ?? true;
     if (st['paired'] != true) return _go(Stage.unpaired);
     await Native.startService();

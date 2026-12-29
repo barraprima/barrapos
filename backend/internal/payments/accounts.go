@@ -2,6 +2,7 @@ package payments
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"strings"
@@ -52,10 +53,11 @@ func NewAccounts(pool *pgxpool.Pool, box *secretbox.Box, providers Registry, out
 }
 
 type NewAccount struct {
-	Provider    string `json:"provider"`
-	Environment string `json:"environment"`
-	MerchantID  string `json:"merchant_id"`
-	ServerKey   string `json:"server_key"`
+	DOKU        *DOKUConfig `json:"doku"`
+	Provider    string      `json:"provider"`
+	Environment string      `json:"environment"`
+	MerchantID  string      `json:"merchant_id"`
+	ServerKey   string      `json:"server_key"`
 	// SignatureSecretKey verifies Midtrans notifications (Settings >
 	// Access Keys). Optional for accounts that sign with the Server Key.
 	SignatureSecretKey string `json:"signature_secret_key"`
@@ -74,7 +76,11 @@ func (s *Accounts) Connect(ctx context.Context, businessID string, in NewAccount
 	if in.Environment != "sandbox" && in.Environment != "production" {
 		return Account{}, httpx.BadRequest("environment must be sandbox or production")
 	}
-	if len(in.ServerKey) < 10 || len(in.ServerKey) > 200 {
+	if in.Provider == "doku" {
+		if in.DOKU == nil || in.ServerKey != "" || in.SignatureSecretKey != "" {
+			return Account{}, httpx.BadRequest("supply doku credentials only")
+		}
+	} else if len(in.ServerKey) < 10 || len(in.ServerKey) > 200 {
 		return Account{}, httpx.BadRequest("server_key is required")
 	}
 	if in.OutletID != "" {
@@ -88,17 +94,26 @@ func (s *Accounts) Connect(ctx context.Context, businessID string, in NewAccount
 	}
 	a := Account{ID: ids.New("pac"), BusinessID: businessID, OutletID: in.OutletID, Provider: in.Provider,
 		Environment: in.Environment, MerchantID: strings.TrimSpace(in.MerchantID), KeyHint: hint(in.ServerKey)}
-	creds := &Credentials{AccountID: a.ID, Environment: a.Environment, MerchantID: a.MerchantID, ServerKey: in.ServerKey}
+	creds := &Credentials{AccountID: a.ID, Environment: a.Environment, MerchantID: a.MerchantID, ServerKey: in.ServerKey, DOKU: in.DOKU}
 	if kc, ok := p.(KeyChecker); ok {
 		if err := kc.CheckKeys(ctx, creds); err != nil {
 			if errors.Is(err, ErrBadKeys) {
-				return Account{}, httpx.NewError(http.StatusUnprocessableEntity, "bad_keys", "the provider rejected this server key for "+in.Environment)
+				return Account{}, httpx.NewError(http.StatusUnprocessableEntity, "bad_keys", "invalid provider credentials or configuration for "+in.Environment)
 			}
 			logx.Ctx(ctx).Error().Err(err).Msg("provider key check failed")
 			return Account{}, httpx.NewError(http.StatusBadGateway, "provider_unavailable", "could not reach the provider to check the key; try again")
 		}
 	}
-	sealed, err := s.box.Seal([]byte(in.ServerKey), []byte(a.ID))
+	key := []byte(in.ServerKey)
+	if in.Provider == "doku" {
+		a.KeyHint = hint(in.DOKU.ClientID)
+		encoded, err := json.Marshal(in.DOKU)
+		if err != nil {
+			return Account{}, err
+		}
+		key = encoded
+	}
+	sealed, err := s.box.Seal(key, []byte(a.ID))
 	if err != nil {
 		return Account{}, err
 	}
@@ -145,7 +160,7 @@ func (s *Accounts) SetSignatureKey(ctx context.Context, businessID, id, key stri
 		return err
 	}
 	tag, err := s.pool.Exec(ctx, `update payments.provider_account set signature_key_enc = $3
-		where id = $1 and business_id = $2 and disabled_at is null`, id, businessID, sealed)
+		where id = $1 and business_id = $2 and provider <> 'doku' and disabled_at is null`, id, businessID, sealed)
 	if err == nil && tag.RowsAffected() == 0 {
 		return httpx.ErrNotFound
 	}
@@ -214,7 +229,13 @@ func (s *Accounts) Credentials(ctx context.Context, provider, id string) (*Crede
 	if err != nil {
 		return nil, "", err
 	}
-	c.ServerKey = string(key)
+	if provider == "doku" {
+		if err := json.Unmarshal(key, &c.DOKU); err != nil {
+			return nil, "", err
+		}
+	} else {
+		c.ServerKey = string(key)
+	}
 	if sigSealed != nil {
 		sig, err := s.box.Open(sigSealed, sigAAD(id))
 		if err != nil {

@@ -123,7 +123,7 @@ class _ItemEditScreenState extends State<ItemEditScreen> {
         actions: [
           TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Batal')),
           FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: C.problem),
+            style: FilledButton.styleFrom(backgroundColor: context.palette.problem),
             onPressed: () => Navigator.pop(c, true),
             child: const Text('Hapus'),
           ),
@@ -155,11 +155,11 @@ class _ItemEditScreenState extends State<ItemEditScreen> {
         padding: const EdgeInsets.fromLTRB(16, 0, 16, 120),
         children: [
           if (!canEditItem)
-            const Padding(
+            Padding(
               padding: EdgeInsets.only(top: 8),
               child: Text(
                 'Produk ini milik semua outlet; hanya pemilik atau admin yang bisa mengubahnya. Anda bisa mengatur harga khusus dan stok untuk outlet ini.',
-                style: T.caption,
+                style: context.caption,
               ),
             ),
           label('Nama'),
@@ -197,7 +197,7 @@ class _ItemEditScreenState extends State<ItemEditScreen> {
           TextField(controller: description, enabled: canEditItem, maxLines: 2),
           if (canEditItem) ...[
             const SectionLabel('Pilihan'),
-            const Text('Contoh: Suhu (Es, Panas) wajib pilih satu; Tambahan (Extra shot +5.000) boleh lebih dari satu.', style: T.caption),
+            Text('Contoh: Suhu (Es, Panas) wajib pilih satu; Tambahan (Extra shot +5.000) boleh lebih dari satu.', style: context.caption),
             const SizedBox(height: 8),
             for (final g in groups) _groupCard(g),
             OutlineBtn(
@@ -266,7 +266,7 @@ class _ItemEditScreenState extends State<ItemEditScreen> {
                     ),
                   ),
                   IconButton(
-                    icon: const Icon(Icons.remove_circle_outline, color: C.ink3),
+                    icon: Icon(Icons.remove_circle_outline, color: context.palette.faint),
                     onPressed: g.options.length <= 1 ? null : () => setState(() => g.options.remove(o)),
                   ),
                 ],

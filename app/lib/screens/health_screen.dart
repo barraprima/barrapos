@@ -120,7 +120,7 @@ class _HealthScreenState extends State<HealthScreen> with WidgetsBindingObserver
             const Text('Cek perangkat'),
             Text(
               '${h!['manufacturer']} ${h!['model']} · Android ${h!['android']}',
-              style: const TextStyle(fontSize: 14, color: C.muted, fontWeight: FontWeight.w400),
+              style: TextStyle(fontSize: 14, color: context.palette.muted, fontWeight: FontWeight.w400),
             ),
           ],
         ),
@@ -133,18 +133,18 @@ class _HealthScreenState extends State<HealthScreen> with WidgetsBindingObserver
               padding: const EdgeInsets.all(16),
               margin: const EdgeInsets.only(bottom: 12),
               decoration: BoxDecoration(
-                color: C.warnSoft,
+                color: context.palette.waitSoft,
                 borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: C.warnLine),
+                border: Border.all(color: context.palette.warnLine),
               ),
               child: Row(
                 children: [
-                  const Icon(Icons.warning_amber_rounded, color: C.warn, size: 30),
+                  Icon(Icons.warning_amber_rounded, color: context.palette.wait, size: 30),
                   const SizedBox(width: 12),
                   Expanded(
                     child: Text(
                       '$bad pengaturan perlu diperbaiki',
-                      style: const TextStyle(color: C.warn, fontSize: 17, fontWeight: FontWeight.w700),
+                      style: TextStyle(color: context.palette.wait, fontSize: 17, fontWeight: FontWeight.w700),
                     ),
                   ),
                 ],
@@ -155,7 +155,7 @@ class _HealthScreenState extends State<HealthScreen> with WidgetsBindingObserver
             child: Column(
               children: [
                 for (var i = 0; i < checks.length; i++) ...[
-                  if (i > 0) const Divider(height: 1, color: C.line),
+                  if (i > 0) Divider(height: 1, color: context.palette.line),
                   _CheckRow(checks[i], load),
                 ],
               ],
@@ -164,10 +164,10 @@ class _HealthScreenState extends State<HealthScreen> with WidgetsBindingObserver
           const SizedBox(height: 16),
           OutlineBtn(label: 'Tes suara', icon: Icons.volume_up_outlined, onPressed: () => Native.testSound(25000)),
           const SizedBox(height: 12),
-          const Text(
+          Text(
             'Taruh HP ini di meja kasir. Jangan dibawa pulang, supaya pembayaran tetap terdengar.',
             textAlign: TextAlign.center,
-            style: TextStyle(color: C.muted),
+            style: TextStyle(color: context.palette.muted),
           ),
         ],
       ),
@@ -186,12 +186,12 @@ class _CheckRow extends StatelessWidget {
       children: [
         CircleAvatar(
           radius: 20,
-          backgroundColor: c.ok ? C.greenSoft : C.warnSoft,
+          backgroundColor: c.ok ? context.palette.paidSoft : context.palette.waitSoft,
           child: c.ok
-              ? const Icon(Icons.check_rounded, color: C.green)
-              : const Text(
+              ? Icon(Icons.check_rounded, color: context.palette.paid)
+              : Text(
                   '!',
-                  style: TextStyle(color: C.warn, fontWeight: FontWeight.w800, fontSize: 18),
+                  style: TextStyle(color: context.palette.wait, fontWeight: FontWeight.w800, fontSize: 18),
                 ),
         ),
         const SizedBox(width: 14),
@@ -200,13 +200,13 @@ class _CheckRow extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(c.title, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600)),
-              Text(c.detail, style: const TextStyle(color: C.muted)),
+              Text(c.detail, style: TextStyle(color: context.palette.muted)),
             ],
           ),
         ),
         if (c.fix != null && (!c.ok || c.fixLabel == 'Buka'))
           FilledButton(
-            style: c.ok ? FilledButton.styleFrom(backgroundColor: C.field, foregroundColor: C.ink) : null,
+            style: c.ok ? FilledButton.styleFrom(backgroundColor: context.palette.field, foregroundColor: context.palette.ink) : null,
             onPressed: () async {
               await Native.open(c.fix!);
               onFixed();

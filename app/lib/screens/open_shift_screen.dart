@@ -38,7 +38,7 @@ class _OpenShiftScreenState extends State<OpenShiftScreen> {
             const Text('Buka shift'),
             Text(
               '${s.staffName ?? ''} · ${s.outletLabel}',
-              style: T.caption,
+              style: context.caption,
             ),
           ],
         ),
@@ -55,7 +55,7 @@ class _OpenShiftScreenState extends State<OpenShiftScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    const Text('Modal awal di laci', style: T.caption),
+                    Text('Modal awal di laci', style: context.caption),
                     const SizedBox(height: 6),
                     Amount(cash, style: T.amountXL),
                   ],

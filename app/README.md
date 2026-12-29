@@ -24,5 +24,10 @@ To pair: create a pairing code in the owner portal (or
 `POST /v1/portal/businesses/{id}/outlets/{id}/pairing-codes`) and type it
 on the first screen.
 
-Known gaps: release signing, app icon, FCM wake-up, printer (Pro),
-offline cash queue.
+Known gaps: app icon, FCM wake-up, printer (Pro), offline cash queue.
+
+## Android release bundle
+
+Configure the ignored `android/key.properties` file with `storeFile` (absolute path or relative to `android/`), `storePassword`, `keyAlias` and `keyPassword`. Keep the upload key and credentials in a secure backup. Use the registered upload key for an existing Play app.
+
+Run `fvm flutter build appbundle --release --dart-define=API_BASE=https://api.barraprima.com` for the current staging endpoint. Before publishing, confirm the API host and check the version in `pubspec.yaml`. The output is `build/app/outputs/bundle/release/app-release.aab`.

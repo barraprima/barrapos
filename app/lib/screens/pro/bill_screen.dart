@@ -78,7 +78,7 @@ class _BillScreenState extends State<BillScreen> {
         actions: [
           TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Kembali')),
           FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: C.problem),
+            style: FilledButton.styleFrom(backgroundColor: context.palette.problem),
             onPressed: () => Navigator.pop(c, true),
             child: const Text('Batalkan'),
           ),
@@ -88,6 +88,7 @@ class _BillScreenState extends State<BillScreen> {
     if (ok != true) return;
     try {
       await s.call(() => s.api.post('/orders/${widget.orderId}/cancel'));
+      s.loadMenu();
       if (mounted) Navigator.pop(context);
     } catch (e) {
       if (mounted) showError(context, e);
@@ -112,7 +113,7 @@ class _BillScreenState extends State<BillScreen> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(label),
-            Text('${o['number']} · dibuka ${hm(DateTime.parse('${o['created_at']}'))}', style: T.caption),
+            Text('${o['number']} · dibuka ${hm(DateTime.parse('${o['created_at']}'))}', style: context.caption),
           ],
         ),
         actions: [if (open && paid == 0) IconButton(onPressed: cancel, icon: const Icon(Icons.delete_outline))],
@@ -125,7 +126,7 @@ class _BillScreenState extends State<BillScreen> {
               children: [
                 Expanded(child: SectionLabel(b == 1 ? 'Pesanan awal' : 'Tambahan $b')),
                 if (kitchenLabel(o, b) != null)
-                  Padding(padding: const EdgeInsets.only(top: 10), child: Text(kitchenLabel(o, b)!, style: T.caption)),
+                  Padding(padding: const EdgeInsets.only(top: 10), child: Text(kitchenLabel(o, b)!, style: context.caption)),
               ],
             ),
             Panel(
@@ -144,7 +145,7 @@ class _BillScreenState extends State<BillScreen> {
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Text('${l['name']}', style: T.strong),
-                                if (optionText(l).isNotEmpty) Text(optionText(l), style: T.caption),
+                                if (optionText(l).isNotEmpty) Text(optionText(l), style: context.caption),
                               ],
                             ),
                           ),
@@ -165,7 +166,7 @@ class _BillScreenState extends State<BillScreen> {
                 if (n('discount') > 0) KV('Diskon', '−${rupiah(n('discount'))}'),
                 if (n('service') > 0) KV('Service', rupiah(n('service'))),
                 if (n('tax') > 0) KV('PB1', rupiah(n('tax'))),
-                if (paid > 0) KV('Sudah dibayar', '−${rupiah(paid)}', color: C.paid),
+                if (paid > 0) KV('Sudah dibayar', '−${rupiah(paid)}', color: context.palette.paid),
                 const Divider(),
                 Padding(
                   padding: const EdgeInsets.symmetric(vertical: 10),

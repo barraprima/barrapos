@@ -31,7 +31,8 @@ class MainActivity : FlutterActivity() {
         MethodChannel(messenger, "barrapos/native").setMethodCallHandler { call, result ->
             when (call.method) {
                 "status" -> result.success(mapOf("paired" to store.paired, "device_id" to store.deviceId,
-                    "api_base" to store.apiBase, "state" to Bridge.state, "speak" to store.speakEnabled))
+                    "api_base" to store.apiBase, "state" to Bridge.state, "voice" to store.voice,
+                    "speechStyle" to store.speechStyle, "voices" to Bridge.voices, "chime" to store.chime, "speak" to store.speakEnabled))
                 "setCredentials" -> {
                     store.setCredentials(call.argument<String>("api_base")!!, call.argument<String>("device_id")!!,
                         call.argument<String>("refresh_token")!!)
@@ -52,6 +53,41 @@ class MainActivity : FlutterActivity() {
                 "unpair" -> {
                     SoundboxService.stop(this)
                     store.clear()
+                    result.success(null)
+                }
+                "setSpeechStyle" -> {
+                    val style = call.argument<String>("style")
+                    if (style == null || style !in Announcer.styles) {
+                        result.error("invalid_style", "Unknown speech style", null)
+                    } else {
+                        store.speechStyle = style
+                        result.success(null)
+                    }
+                }
+                "setVoice" -> {
+                    val voice = call.argument<String>("voice")
+                    if (voice == null || (voice.isNotEmpty() && voice !in Bridge.voices)) {
+                        result.error("invalid_voice", "Unknown voice", null)
+                    } else {
+                        store.voice = voice
+                        result.success(null)
+                    }
+                }
+                "previewVoice" -> {
+                    SoundboxService.start(this, SoundboxService.ACTION_VOICE)
+                    result.success(null)
+                }
+                "setChime" -> {
+                    val chime = call.argument<String>("chime")
+                    if (chime == null || chime !in Announcer.tones) {
+                        result.error("invalid_chime", "Unknown payment tone", null)
+                    } else {
+                        store.chime = chime
+                        result.success(null)
+                    }
+                }
+                "previewChime" -> {
+                    SoundboxService.start(this, SoundboxService.ACTION_PREVIEW, chime = call.argument<String>("chime"))
                     result.success(null)
                 }
                 "setSpeak" -> { store.speakEnabled = call.argument<Boolean>("on") ?: true; result.success(null) }

@@ -122,10 +122,10 @@ func TestMidtransAPI(t *testing.T) {
 	if err := m.CheckKeys(ctx, &Credentials{ServerKey: "SB-Mid-server-wrong"}); err != ErrBadKeys {
 		t.Fatalf("wrong key: %v", err)
 	}
-	if err := m.CancelDynamicQR(ctx, creds, "pin_denied"); !errors.Is(err, ErrCancelNotAllowed) {
+	if err := m.CancelDynamicQR(ctx, creds, "pin_denied", ""); !errors.Is(err, ErrCancelNotAllowed) {
 		t.Fatalf("403 on cancel: %v, want ErrCancelNotAllowed", err)
 	}
-	if err := m.CancelDynamicQR(ctx, creds, "pin_paid"); err != nil {
+	if err := m.CancelDynamicQR(ctx, creds, "pin_paid", ""); err != nil {
 		t.Fatalf("cancel of a final transaction should be a no-op: %v", err)
 	}
 }

@@ -27,19 +27,19 @@ class WelcomeScreen extends StatelessWidget {
               const Spacer(),
               const Text('Kasir dan soundbox QRIS di HP Anda.', style: T.amountL),
               const SizedBox(height: 12),
-              const Text(
+              Text(
                 'Setiap pembayaran QRIS diumumkan dengan suara. Catat tunai, pesanan dan kas dalam satu aplikasi.',
-                style: TextStyle(fontSize: 16, color: C.ink2, height: 1.45),
+                style: TextStyle(fontSize: 16, color: context.palette.muted, height: 1.45),
               ),
               const Spacer(),
               PrimaryButton(label: 'Saya pemilik usaha', onPressed: () => go(OwnerSignupScreen(session: session))),
               const SizedBox(height: 12),
               OutlineBtn(label: 'Saya sudah punya akun', onPressed: () => go(LoginScreen(session: session))),
               const SizedBox(height: 16),
-              const Text(
+              Text(
                 'Kasir tidak mendaftar sendiri. Akun kasir dibuat oleh pemilik atau manajer outlet.',
                 textAlign: TextAlign.center,
-                style: T.caption,
+                style: context.caption,
               ),
               TextButton(
                 onPressed: () => go(PairScreen(session: session)),
@@ -62,14 +62,14 @@ class BrandMark extends StatelessWidget {
     children: [
       Image.asset('assets/brand/mark.png', height: size, filterQuality: FilterQuality.medium),
       const SizedBox(width: 12),
-      const Text.rich(
+      Text.rich(
         TextSpan(
           children: [
-            TextSpan(text: 'Barra', style: TextStyle(color: C.brandNavy)),
-            TextSpan(text: 'POS', style: TextStyle(color: C.brandCyan)),
+            TextSpan(text: 'Barra', style: TextStyle(color: context.palette.ink)),
+            const TextSpan(text: 'POS', style: TextStyle(color: Color(0xFF05B3D8))),
           ],
         ),
-        style: TextStyle(fontFamily: display, fontSize: 26, fontWeight: FontWeight.w800),
+        style: const TextStyle(fontFamily: display, fontSize: 26, fontWeight: FontWeight.w800),
       ),
     ],
   );

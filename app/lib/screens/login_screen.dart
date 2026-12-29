@@ -42,7 +42,7 @@ class _LoginScreenState extends State<LoginScreen> {
 
   Future<String?> pickOutlet(List<Map> outlets) => showModalBottomSheet<String>(
     context: context,
-    backgroundColor: Colors.white,
+    backgroundColor: context.palette.surface,
     builder: (c) => SafeArea(
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -52,9 +52,9 @@ class _LoginScreenState extends State<LoginScreen> {
             padding: EdgeInsets.fromLTRB(20, 0, 20, 8),
             child: Text('Pilih outlet', style: T.title),
           ),
-          const Padding(
+          Padding(
             padding: EdgeInsets.fromLTRB(20, 0, 20, 8),
-            child: Text('HP ini akan dipasang di outlet yang Anda pilih.', style: T.caption),
+            child: Text('HP ini akan dipasang di outlet yang Anda pilih.', style: context.caption),
           ),
           for (final o in outlets)
             ListTile(
@@ -85,7 +85,7 @@ class _LoginScreenState extends State<LoginScreen> {
                 setUp
                     ? 'HP ini terpasang di ${s.outletLabel}. Masuk dengan email bila lupa PIN atau belum punya PIN.'
                     : 'Pakai email dan password akun Anda. Akun kasir dibuat oleh pemilik usaha.',
-                style: const TextStyle(fontSize: 16, color: C.muted, height: 1.4),
+                style: TextStyle(fontSize: 16, color: context.palette.muted, height: 1.4),
               ),
               const SizedBox(height: 28),
               const Text('Email', style: T.strong),
@@ -117,10 +117,10 @@ class _LoginScreenState extends State<LoginScreen> {
               const SizedBox(height: 28),
               PrimaryButton(label: 'Masuk', busy: busy, onPressed: submit),
               const SizedBox(height: 16),
-              const Text(
+              Text(
                 'Lupa password? Minta pemilik atau manajer outlet menggantinya di portal.',
                 textAlign: TextAlign.center,
-                style: T.caption,
+                style: context.caption,
               ),
             ],
           ),

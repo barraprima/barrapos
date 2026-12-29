@@ -91,7 +91,7 @@ class HomeShellState extends State<HomeShell> {
               children: [
                 Container(
                   width: 88,
-                  color: C.ink,
+                  color: context.palette.navyInk,
                   child: SafeArea(
                     child: Column(
                       children: [
@@ -132,11 +132,11 @@ class HomeShellState extends State<HomeShell> {
                 child: Column(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    Icon(t.$3, color: on ? C.accentDeep : C.ink2),
+                    Icon(t.$3, color: on ? context.accentDeep : context.palette.muted),
                     const SizedBox(height: 2),
                     Text(
                       t.$2,
-                      style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: on ? C.accentDeep : C.ink2),
+                      style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: on ? context.accentDeep : context.palette.muted),
                     ),
                   ],
                 ),
@@ -156,7 +156,7 @@ class HomeShellState extends State<HomeShell> {
             child: FloatingActionButton(
               heroTag: 'checkout',
               elevation: onCheckout ? 2 : 6,
-              backgroundColor: onCheckout ? C.accentDeep : C.accent,
+              backgroundColor: onCheckout && !context.palette.dark ? context.accentDeep : context.accent,
               foregroundColor: Colors.white,
               shape: const CircleBorder(),
               tooltip: 'Kasir',
@@ -165,7 +165,7 @@ class HomeShellState extends State<HomeShell> {
             ),
           ),
           bottomNavigationBar: BottomAppBar(
-            color: C.surface,
+            color: context.palette.surface,
             elevation: 8,
             shadowColor: const Color(0x2217181C),
             padding: EdgeInsets.zero,
@@ -186,7 +186,7 @@ class HomeShellState extends State<HomeShell> {
                       style: TextStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.w600,
-                        color: onCheckout ? C.accentDeep : C.ink2,
+                        color: onCheckout ? context.accentDeep : context.palette.muted,
                       ),
                     ),
                   ),
@@ -215,15 +215,15 @@ class _RailItem extends StatelessWidget {
       width: 88,
       padding: const EdgeInsets.symmetric(vertical: 12),
       decoration: BoxDecoration(
-        border: Border(left: BorderSide(color: selected ? C.accent : Colors.transparent, width: 3)),
+        border: Border(left: BorderSide(color: selected ? context.accent : Colors.transparent, width: 3)),
       ),
       child: Column(
         children: [
-          Icon(icon, color: selected ? Colors.white : C.ink3),
+          Icon(icon, color: selected ? Colors.white : context.palette.faint),
           const SizedBox(height: 4),
           Text(
             label,
-            style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: selected ? Colors.white : C.ink3),
+            style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: selected ? Colors.white : context.palette.faint),
           ),
         ],
       ),
@@ -240,7 +240,7 @@ PreferredSizeWidget homeBar(BuildContext context, Session s, {String? title, Lis
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
       Text(title ?? s.outletLabel, overflow: TextOverflow.ellipsis, style: T.heading),
-      if (title != null) Text(s.outletLabel, overflow: TextOverflow.ellipsis, style: T.caption),
+      if (title != null) Text(s.outletLabel, overflow: TextOverflow.ellipsis, style: context.caption),
     ],
   ),
   actions: [
@@ -265,7 +265,7 @@ Future<void> showPersonSheet(BuildContext context, Session s) => showSheet<void>
   builder: (c) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      Text('Shift tetap terbuka saat ganti kasir. HP tetap mengumumkan pembayaran.', style: T.caption),
+      Text('Shift tetap terbuka saat ganti kasir. HP tetap mengumumkan pembayaran.', style: context.caption),
       const SizedBox(height: 16),
       PrimaryButton(
         label: 'Ganti kasir',
@@ -288,10 +288,10 @@ class SoundChip extends StatelessWidget {
   Widget build(BuildContext context) {
     final ok = session.connection == 'connected';
     final (label, fg, bg) = !ok
-        ? (session.connection == 'connecting' ? 'Menyambung' : 'Terputus', C.wait, C.waitSoft)
+        ? (session.connection == 'connecting' ? 'Menyambung' : 'Terputus', context.palette.wait, context.palette.waitSoft)
         : session.speak
-        ? ('Suara aktif', C.paid, C.paidSoft)
-        : ('Suara mati', C.ink2, C.surface2);
+        ? ('Suara aktif', context.palette.paid, context.palette.paidSoft)
+        : ('Suara mati', context.palette.muted, context.palette.field);
     return Container(
       padding: EdgeInsets.symmetric(horizontal: compact ? 10 : 14, vertical: 6),
       decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(999)),

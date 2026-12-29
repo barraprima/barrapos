@@ -10,6 +10,7 @@ import android.os.Looper
 object Bridge {
     private val main = Handler(Looper.getMainLooper())
     @Volatile var sink: ((Map<String, Any?>) -> Unit)? = null
+    @Volatile var voices: List<String> = emptyList()
     @Volatile var connected: Boolean = false
     @Volatile var lastMessageAt: Long = 0
     @Volatile var state: String = "stopped"

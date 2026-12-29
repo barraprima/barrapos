@@ -49,21 +49,32 @@ class SoundboxService : Service() {
     override fun onCreate() {
         super.onCreate()
         store = Store(this)
-        announcer = Announcer(this)
+        announcer = Announcer(this, store)
         thread = HandlerThread("soundbox").also { it.start() }
         worker = Handler(thread.looper)
         createChannels()
     }
 
+    private var preview: Runnable? = null
+
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        startInForeground("Menghubungkan…")
-        if (intent?.action == ACTION_TEST) {
-            announcer.announcePayment(intent.getLongExtra("amount", 25000), store.speakEnabled)
-            return START_STICKY
-        }
+        if (!running) startInForeground("Menghubungkan…")
         if (!store.paired) {
             stopSelf()
             return START_NOT_STICKY
+        }
+        when (intent?.action) {
+            ACTION_VOICE -> worker.post { announcer.previewVoice() }
+            ACTION_PREVIEW -> {
+                val id = intent.getStringExtra("chime") ?: store.chime
+                // Rapid taps should not queue previews ahead of a payment.
+                preview?.let { worker.removeCallbacks(it) }
+                preview = Runnable { announcer.chime(id) }.also { worker.post(it) }
+            }
+            ACTION_TEST -> {
+                val amount = intent.getLongExtra("amount", 25000)
+                worker.post { announcer.announcePayment(amount, store.speakEnabled, store.chime) }
+            }
         }
         if (!running) {
             running = true
@@ -166,7 +177,7 @@ class SoundboxService : Service() {
             val wake = (getSystemService(Context.POWER_SERVICE) as PowerManager)
                 .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "barrapos:announce")
             wake.acquire(10_000)
-            announcer.announcePayment(amount, d.optBoolean("speak", true) && store.speakEnabled)
+            announcer.announcePayment(amount, d.optBoolean("speak", true) && store.speakEnabled, store.chime)
             showPayment(amount, d.optString("issuer"))
         }
         // ACK after announcing (or for a repeat already announced).
@@ -239,6 +250,8 @@ class SoundboxService : Service() {
 
     companion object {
         const val TAG = "BarraSoundbox"
+        const val ACTION_VOICE = "id.barraprima.barrapos.PREVIEW_VOICE"
+        const val ACTION_PREVIEW = "id.barraprima.barrapos.PREVIEW_CHIME"
         const val ACTION_TEST = "id.barraprima.barrapos.TEST_SOUND"
         const val ACTION_RECONNECT = "id.barraprima.barrapos.RECONNECT"
         private const val CH_SERVICE = "service"
@@ -246,8 +259,8 @@ class SoundboxService : Service() {
         private const val NOTIF_SERVICE = 1
         private const val HEALTH_EVERY_MS = 5 * 60_000L
 
-        fun start(context: Context, action: String? = null, amount: Long = 0) {
-            val i = Intent(context, SoundboxService::class.java).setAction(action).putExtra("amount", amount)
+        fun start(context: Context, action: String? = null, amount: Long = 0, chime: String? = null) {
+            val i = Intent(context, SoundboxService::class.java).setAction(action).putExtra("amount", amount).putExtra("chime", chime)
             context.startForegroundService(i)
         }
 

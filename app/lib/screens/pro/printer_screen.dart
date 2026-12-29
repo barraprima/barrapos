@@ -87,15 +87,15 @@ class _PrinterScreenState extends State<PrinterScreen> {
         padding: const EdgeInsets.all(16),
         children: [
           const SectionLabel('Printer Bluetooth'),
-          const Text(
+          Text(
             'Pasangkan printer dulu di Pengaturan Bluetooth HP, lalu pilih di sini.',
-            style: TextStyle(color: C.muted),
+            style: TextStyle(color: context.palette.muted),
           ),
           const SizedBox(height: 10),
           if (error != null)
             Padding(
               padding: const EdgeInsets.only(bottom: 10),
-              child: Text(error!, style: const TextStyle(color: C.warn)),
+              child: Text(error!, style: TextStyle(color: context.palette.wait)),
             ),
           Panel(
             padding: EdgeInsets.zero,
@@ -104,16 +104,16 @@ class _PrinterScreenState extends State<PrinterScreen> {
                 if (devices == null && error == null)
                   const Padding(padding: EdgeInsets.all(16), child: CircularProgressIndicator()),
                 if (devices != null && devices!.isEmpty)
-                  const Padding(
+                  Padding(
                     padding: EdgeInsets.all(16),
-                    child: Text('Belum ada perangkat Bluetooth yang dipasangkan.', style: TextStyle(color: C.muted)),
+                    child: Text('Belum ada perangkat Bluetooth yang dipasangkan.', style: TextStyle(color: context.palette.muted)),
                   ),
                 for (final d in devices ?? [])
                   ListTile(
                     leading: const Icon(Icons.print_outlined),
                     title: Text('${d['name']}'),
                     subtitle: Text('${d['address']}'),
-                    trailing: d['address'] == current ? const Icon(Icons.check_circle, color: C.green) : null,
+                    trailing: d['address'] == current ? Icon(Icons.check_circle, color: context.palette.paid) : null,
                     onTap: () => pick(d),
                   ),
               ],

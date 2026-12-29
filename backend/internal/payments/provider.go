@@ -42,6 +42,7 @@ type Credentials struct {
 	Environment string // sandbox or production
 	MerchantID  string
 	ServerKey   string
+	DOKU        *DOKUConfig
 	// SignatureKey verifies notifications (Midtrans "Signature Secret
 	// Key"). Empty = the provider signs with the Server Key.
 	SignatureKey string
@@ -53,8 +54,12 @@ type Provider interface {
 	// NeedsAccount is true when webhooks and calls are per merchant
 	// account (Midtrans): the webhook URL then carries the account id.
 	NeedsAccount() bool
-	VerifyWebhook(c *Credentials, h http.Header, body []byte) error
 	ParseWebhook(body []byte) (WebhookEvent, error)
+}
+
+// WebhookVerifier opts a provider into public HTTP ingress.
+type WebhookVerifier interface {
+	VerifyWebhook(c *Credentials, h http.Header, body []byte) error
 }
 
 // DynamicQRRequest asks the provider for a one-time QRIS for an amount.
@@ -75,7 +80,7 @@ type DynamicQRProvider interface {
 	CreateDynamicQR(ctx context.Context, c *Credentials, r DynamicQRRequest) (DynamicQR, error)
 	// CancelDynamicQR voids an unpaid QR. A payment that wins the race is
 	// still recorded (paid_late).
-	CancelDynamicQR(ctx context.Context, c *Credentials, externalID string) error
+	CancelDynamicQR(ctx context.Context, c *Credentials, externalID, providerRef string) error
 }
 
 // KeyChecker is implemented by providers that can test a merchant's keys

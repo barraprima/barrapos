@@ -43,16 +43,16 @@ class _PairScreenState extends State<PairScreen> {
             child: Container(
               width: 64,
               height: 64,
-              decoration: BoxDecoration(color: C.blueSoft, borderRadius: BorderRadius.circular(16)),
-              child: const Icon(Icons.volume_up_rounded, color: C.blue, size: 34),
+              decoration: BoxDecoration(color: context.accentSoft, borderRadius: BorderRadius.circular(16)),
+              child: Icon(Icons.volume_up_rounded, color: context.accent, size: 34),
             ),
           ),
           const SizedBox(height: 20),
           const Text('Pasangkan HP ini', style: TextStyle(fontSize: 28, fontWeight: FontWeight.w800)),
           const SizedBox(height: 8),
-          const Text(
+          Text(
             'Untuk layar dapur: di HP kasir, pemilik membuka Lainnya → Pasang layar dapur. Masukkan kode 8 huruf yang muncul.',
-            style: TextStyle(fontSize: 16, color: C.muted, height: 1.4),
+            style: TextStyle(fontSize: 16, color: context.palette.muted, height: 1.4),
           ),
           const SizedBox(height: 28),
           const Text('Kode pasangan', style: TextStyle(fontWeight: FontWeight.w600)),

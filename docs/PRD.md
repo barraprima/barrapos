@@ -9,6 +9,8 @@
 
 ---
 
+Follow-up feature specification · [Inventory, ingredients and recipes](INVENTORY.md)
+
 ## 1. Summary
 
 BarraPOS starts as a **software soundbox**: an Android app on the merchant's own phone that announces each QRIS payment out loud ("Pembayaran diterima, dua puluh lima ribu rupiah") the moment it settles. It keeps one ledger of QRIS and cash per outlet and shows it to the owner remotely.

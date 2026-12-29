@@ -77,20 +77,11 @@ class HomeTabState extends State<HomeTab> {
         child: ListView(
           padding: const EdgeInsets.all(16),
           children: [
-            Panel(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    s.manages && summary != null
-                        ? 'Penjualan outlet hari ini · ${summary!['count']} transaksi'
-                        : 'Penjualan shift ini${opened.isEmpty ? '' : ' (sejak $opened)'} · ${feed.length} transaksi',
-                    style: T.caption,
-                  ),
-                  const SizedBox(height: 6),
-                  Amount(s.manages && summary != null ? summary!['gross'] as num : shiftTotal, style: T.amountXL),
-                ],
-              ),
+            SalesSummary(
+              outlet: s.manages && summary != null,
+              total: s.manages && summary != null ? summary!['gross'] as num : shiftTotal,
+              count: s.manages && summary != null ? (summary!['count'] as num? ?? 0) : feed.length,
+              opened: opened,
             ),
             const SizedBox(height: 12),
             Row(
@@ -132,7 +123,7 @@ class HomeTabState extends State<HomeTab> {
             if (s.manages && summary != null) ..._managerSection(summary!),
             const SectionLabel('Pembayaran terakhir'),
             if (feed.isEmpty)
-              const Text('Belum ada pembayaran di shift ini.', style: T.caption)
+              Text('Belum ada pembayaran di shift ini.', style: context.caption)
             else
               Panel(
                 padding: EdgeInsets.zero,
@@ -148,7 +139,7 @@ class HomeTabState extends State<HomeTab> {
                               : (e['method'] == 'cash' ? 'Tunai' : 'QRIS ${issuerLabel('${e['issuer'] ?? ''}')}'),
                           style: T.strong,
                         ),
-                        subtitle: Text(hm(DateTime.parse('${e['occurred_at']}')), style: T.caption),
+                        subtitle: Text(hm(DateTime.parse('${e['occurred_at']}')), style: context.caption),
                         trailing: Text(rupiah(e['amount'] as num), style: T.strong.copyWith(fontFeatures: tnum)),
                       ),
                     ],
@@ -185,14 +176,14 @@ class HomeTabState extends State<HomeTab> {
                             heightFactor: ((x['gross'] as num).toInt() / maxDay).clamp(.02, 1.0),
                             child: Container(
                               decoration: BoxDecoration(
-                                color: i == days.length - 1 ? C.accent : C.surface2,
+                                color: i == days.length - 1 ? context.accent : context.palette.field,
                                 borderRadius: BorderRadius.circular(6),
                               ),
                             ),
                           ),
                         ),
                         const SizedBox(height: 6),
-                        Text(names[(DateTime.tryParse('${x['business_day']}')?.weekday ?? 1) - 1], style: T.caption),
+                        Text(names[(DateTime.tryParse('${x['business_day']}')?.weekday ?? 1) - 1], style: context.caption),
                       ],
                     ),
                   ),
@@ -206,11 +197,63 @@ class HomeTabState extends State<HomeTab> {
           padding: const EdgeInsets.only(top: 8),
           child: Text(
             'Kas kecil hari ini: masuk ${rupiah(d['petty_in'] as num)} · keluar ${rupiah(d['petty_out'] as num)}',
-            style: T.caption,
+            style: context.caption,
           ),
         ),
     ];
   }
+}
+
+class SalesSummary extends StatelessWidget {
+  const SalesSummary({super.key, required this.outlet, required this.total, required this.count, required this.opened});
+  final bool outlet;
+  final num total, count;
+  final String opened;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    clipBehavior: Clip.antiAlias,
+    decoration: BoxDecoration(gradient: context.palette.gradient, borderRadius: BorderRadius.circular(20)),
+    child: Stack(
+      children: [
+        Positioned(
+          top: -62,
+          right: -68,
+          child: Container(
+            width: 166,
+            height: 166,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              border: Border.all(color: const Color(0x28FFFFFF)),
+              boxShadow: const [
+                BoxShadow(color: Color(0x09FFFFFF), spreadRadius: 24),
+                BoxShadow(color: Color(0x08FFFFFF), spreadRadius: 48),
+              ],
+            ),
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.all(18),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(outlet ? 'Penjualan outlet hari ini' : 'Penjualan shift ini',
+                style: T.strong.copyWith(color: Colors.white)),
+              const SizedBox(height: 6),
+              FittedBox(
+                alignment: Alignment.centerLeft,
+                fit: BoxFit.scaleDown,
+                child: Amount(total, style: T.amountXL, color: Colors.white),
+              ),
+              const SizedBox(height: 8),
+              Text('$count transaksi${!outlet && opened.isNotEmpty ? '  ·  Sejak $opened' : ''}',
+                style: T.caption.copyWith(color: Colors.white)),
+            ],
+          ),
+        ),
+      ],
+    ),
+  );
 }
 
 class _Quick extends StatelessWidget {
@@ -228,15 +271,15 @@ class _Quick extends StatelessWidget {
         child: Ink(
           padding: const EdgeInsets.symmetric(vertical: 14),
           decoration: BoxDecoration(
-            color: C.surface,
+            color: context.palette.surface,
             borderRadius: BorderRadius.circular(14),
-            border: Border.all(color: C.line),
+            border: Border.all(color: context.palette.line),
           ),
           child: Column(
             children: [
-              Icon(icon, color: C.accentDeep),
+              Icon(icon, color: context.accentDeep),
               const SizedBox(height: 6),
-              Text(label, style: T.caption.copyWith(color: C.ink, fontWeight: FontWeight.w600), textAlign: TextAlign.center),
+              Text(label, style: T.caption.copyWith(color: context.palette.ink, fontWeight: FontWeight.w600), textAlign: TextAlign.center),
             ],
           ),
         ),
@@ -267,25 +310,25 @@ class _Tile extends StatelessWidget {
       child: Ink(
         padding: const EdgeInsets.all(14),
         decoration: BoxDecoration(
-          color: warn ? C.waitSoft : C.surface,
+          color: warn ? context.palette.waitSoft : context.palette.surface,
           borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: warn ? C.warnLine : C.line),
+          border: Border.all(color: warn ? context.palette.warnLine : context.palette.line),
         ),
         child: Row(
           children: [
-            Icon(icon, color: warn ? C.wait : C.ink2),
+            Icon(icon, color: warn ? context.palette.wait : context.palette.muted),
             const SizedBox(width: 12),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(title, style: T.strong),
-                  Text(sub, style: T.caption, maxLines: 1, overflow: TextOverflow.ellipsis),
+                  Text(sub, style: context.caption, maxLines: 1, overflow: TextOverflow.ellipsis),
                 ],
               ),
             ),
             if (value.isNotEmpty) Text(value, style: T.strong.copyWith(fontFeatures: tnum)),
-            const Icon(Icons.chevron_right, color: C.ink3),
+            Icon(Icons.chevron_right, color: context.palette.faint),
           ],
         ),
       ),

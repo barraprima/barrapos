@@ -122,12 +122,18 @@ func (s *Intents) Create(ctx context.Context, in NewIntent) (Intent, error) {
 		return Intent{}, errNoDynamic
 	}
 	it.QRString, it.QRImageURL = qr.QRString, qr.QRImageURL
-	err = s.pool.QueryRow(ctx, `
+	err = db.InTx(ctx, s.pool, func(tx pgx.Tx) error {
+		err := tx.QueryRow(ctx, `
 		insert into payments.payment_intent (id, business_id, outlet_id, device_id, member_id, shift_id, provider, provider_ref,
 			amount, note, qr_string, qr_image_url, expires_at, client_request_id, account_id, order_id)
 		values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, nullif($15, ''), nullif($16, '')) returning created_at`,
-		it.ID, dev.BusinessID, dev.OutletID, dev.ID, cashier.MemberID, shiftID, provider, qr.ProviderRef,
-		it.Amount, it.Note, it.QRString, it.QRImageURL, it.ExpiresAt, in.ClientRequestID, accountID, in.OrderID).Scan(&it.CreatedAt)
+			it.ID, dev.BusinessID, dev.OutletID, dev.ID, cashier.MemberID, shiftID, provider, qr.ProviderRef,
+			it.Amount, it.Note, it.QRString, it.QRImageURL, it.ExpiresAt, in.ClientRequestID, accountID, in.OrderID).Scan(&it.CreatedAt)
+		if err == nil && provider == "doku" {
+			_, err = s.queue().InsertTx(ctx, tx, QueryDOKUArgs{IntentID: it.ID, Meta: queue.MetaFrom(ctx)}, &river.InsertOpts{ScheduledAt: time.Now().Add(3 * time.Second)})
+		}
+		return err
+	})
 	var pgErr *pgconn.PgError
 	if errors.As(err, &pgErr) && pgErr.Code == "23505" {
 		return s.byClientRequest(ctx, dev.ID, in.ClientRequestID)
@@ -307,9 +313,9 @@ func NewCancelProviderQRWorker(pool *pgxpool.Pool, providers Registry, accounts 
 
 func (w *CancelProviderQRWorker) Work(ctx context.Context, job *river.Job[CancelProviderQRArgs]) error {
 	ctx = queue.JobContext(ctx, job.Args.Meta, job.ID, job.Kind)
-	var provider, accountID string
-	err := w.pool.QueryRow(ctx, `select provider, coalesce(account_id, '') from payments.payment_intent where id = $1`, job.Args.IntentID).
-		Scan(&provider, &accountID)
+	var provider, accountID, ref string
+	err := w.pool.QueryRow(ctx, `select provider, coalesce(account_id, ''), provider_ref from payments.payment_intent where id = $1`, job.Args.IntentID).
+		Scan(&provider, &accountID, &ref)
 	if err != nil {
 		return err
 	}
@@ -323,7 +329,7 @@ func (w *CancelProviderQRWorker) Work(ctx context.Context, job *river.Job[Cancel
 			return err
 		}
 	}
-	err = p.CancelDynamicQR(ctx, creds, job.Args.IntentID)
+	err = p.CancelDynamicQR(ctx, creds, job.Args.IntentID, ref)
 	if errors.Is(err, ErrCancelNotAllowed) {
 		logx.Ctx(ctx).Warn().Str("intent_id", job.Args.IntentID).Msg("provider does not allow cancel; QR expires on its own")
 		return nil

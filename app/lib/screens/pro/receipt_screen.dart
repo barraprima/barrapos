@@ -91,13 +91,13 @@ class _ReceiptScreenState extends State<ReceiptScreen> {
         children: [
           Container(
             width: double.infinity,
-            color: paid ? C.green : C.warn,
+            color: paid ? const Color(0xFF137243) : const Color(0xFF985009),
             padding: EdgeInsets.fromLTRB(20, MediaQuery.of(context).padding.top + 16, 20, 16),
             child: Row(
               children: [
                 CircleAvatar(
                   backgroundColor: Colors.white,
-                  child: Icon(paid ? Icons.check_rounded : Icons.schedule, color: paid ? C.green : C.warn),
+                  child: Icon(paid ? Icons.check_rounded : Icons.schedule, color: paid ? const Color(0xFF137243) : const Color(0xFF985009)),
                 ),
                 const SizedBox(width: 14),
                 Expanded(
@@ -146,7 +146,7 @@ class _ReceiptScreenState extends State<ReceiptScreen> {
                     ),
                     const SizedBox(width: 8),
                     FilledButton(
-                      style: FilledButton.styleFrom(backgroundColor: C.ink, minimumSize: const Size(80, 50)),
+                      style: FilledButton.styleFrom(backgroundColor: context.palette.navyInk, minimumSize: const Size(80, 50)),
                       onPressed: whatsapp,
                       child: const Text('Kirim'),
                     ),

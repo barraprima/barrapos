@@ -294,7 +294,7 @@ func (m Midtrans) CreateDynamicQR(ctx context.Context, c *Credentials, r Dynamic
 	return qr, nil
 }
 
-func (m Midtrans) CancelDynamicQR(ctx context.Context, c *Credentials, externalID string) error {
+func (m Midtrans) CancelDynamicQR(ctx context.Context, c *Credentials, externalID, _ string) error {
 	err := m.call(ctx, c, http.MethodPost, "/v2/"+url.PathEscape(externalID)+"/cancel", nil, nil, nil)
 	var me *midtransError
 	if errors.As(err, &me) && (me.StatusCode == "404" || me.StatusCode == "412") {

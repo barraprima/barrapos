@@ -20,6 +20,11 @@ class Native {
 
   static Future<void> startService() => _m.invokeMethod('startService');
   static Future<void> unpair() => _m.invokeMethod('unpair');
+  static Future<void> setSpeechStyle(String id) => _m.invokeMethod('setSpeechStyle', {'style': id});
+  static Future<void> setVoice(String id) => _m.invokeMethod('setVoice', {'voice': id});
+  static Future<void> previewVoice() => _m.invokeMethod('previewVoice');
+  static Future<void> setChime(String id) => _m.invokeMethod('setChime', {'chime': id});
+  static Future<void> previewChime(String id) => _m.invokeMethod('previewChime', {'chime': id});
   static Future<void> setSpeak(bool on) => _m.invokeMethod('setSpeak', {'on': on});
   static Future<void> testSound(int amount) => _m.invokeMethod('testSound', {'amount': amount});
   static Future<Map<String, dynamic>> health() async =>

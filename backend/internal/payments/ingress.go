@@ -83,7 +83,8 @@ func (in *Ingress) handle(c echo.Context) error {
 	ctx := c.Request().Context()
 	p, ok := in.providers[c.Param("provider")]
 	accountID := c.Param("account_id")
-	if !ok || (!p.NeedsAccount() && accountID != "") {
+	verifier, accepts := p.(WebhookVerifier)
+	if !ok || !accepts || (!p.NeedsAccount() && accountID != "") {
 		return httpx.ErrNotFound
 	}
 	body, err := io.ReadAll(io.LimitReader(c.Request().Body, maxWebhookBody))
@@ -109,7 +110,7 @@ func (in *Ingress) handle(c echo.Context) error {
 		}
 		ctx = logx.With(ctx, map[string]string{"account_id": accountID})
 	}
-	if err := p.VerifyWebhook(creds, c.Request().Header, body); err != nil {
+	if err := verifier.VerifyWebhook(creds, c.Request().Header, body); err != nil {
 		logx.Ctx(ctx).Warn().Str("provider", p.Name()).Msg("webhook signature rejected")
 		return httpx.ErrUnauthorized
 	}
@@ -122,15 +123,29 @@ func (in *Ingress) handle(c echo.Context) error {
 	}
 
 	ctx = logx.With(ctx, map[string]string{"provider": p.Name(), "provider_event_id": ev.EventID})
+	eventID, duplicate, err := in.store(ctx, p.Name(), accountID, ev, body)
+	if err != nil {
+		return err
+	}
+	if duplicate {
+		logx.Ctx(ctx).Info().Msg("duplicate webhook ignored")
+		return c.JSON(http.StatusOK, map[string]string{"status": "duplicate"})
+	}
+	logx.Ctx(ctx).Info().Str("webhook_event_id", eventID).Str("kind", ev.Kind).Msg("webhook accepted")
+	return c.JSON(http.StatusOK, map[string]string{"status": "accepted", "id": eventID})
+}
+
+// store persists a verified notification or a trusted provider query result.
+func (in *Ingress) store(ctx context.Context, provider, accountID string, ev WebhookEvent, body []byte) (string, bool, error) {
 	eventID := ids.New("whe")
 	duplicate := false
-	err = db.InTx(ctx, in.pool, func(tx pgx.Tx) error {
+	err := db.InTx(ctx, in.pool, func(tx pgx.Tx) error {
 		var stored string
 		err := tx.QueryRow(ctx, `
 			insert into payments.webhook_event (id, provider, provider_event_id, kind, body, request_id, account_id)
 			values ($1, $2, $3, $4, $5, $6, nullif($7, ''))
 			on conflict (provider, coalesce(account_id, ''), provider_event_id) do nothing
-			returning id`, eventID, p.Name(), ev.EventID, ev.Kind, body, requestid.From(ctx), accountID).Scan(&stored)
+			returning id`, eventID, provider, ev.EventID, ev.Kind, body, requestid.From(ctx), accountID).Scan(&stored)
 		if db.IsNoRows(err) {
 			duplicate = true
 			return nil
@@ -141,16 +156,5 @@ func (in *Ingress) handle(c echo.Context) error {
 		_, err = in.queue.InsertTx(ctx, tx, ProcessWebhookArgs{EventID: eventID, Meta: queue.MetaFrom(ctx)}, nil)
 		return err
 	})
-	if err != nil {
-		if errors.Is(err, ErrBadSignature) {
-			return httpx.ErrUnauthorized
-		}
-		return err
-	}
-	if duplicate {
-		logx.Ctx(ctx).Info().Msg("duplicate webhook ignored")
-		return c.JSON(http.StatusOK, map[string]string{"status": "duplicate"})
-	}
-	logx.Ctx(ctx).Info().Str("webhook_event_id", eventID).Str("kind", ev.Kind).Msg("webhook accepted")
-	return c.JSON(http.StatusOK, map[string]string{"status": "accepted", "id": eventID})
+	return eventID, duplicate, err
 }

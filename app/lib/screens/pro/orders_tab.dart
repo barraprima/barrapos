@@ -107,11 +107,11 @@ class OrdersTabState extends State<OrdersTab> {
       padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
       children: [
         if (tables.isEmpty)
-          const Padding(
+          Padding(
             padding: EdgeInsets.symmetric(vertical: 12),
             child: Text(
               'Daftar meja belum diatur. Pemilik bisa mengaturnya di portal (Outlet → Meja). Tagihan terbuka tetap tampil di bawah.',
-              style: T.caption,
+              style: context.caption,
             ),
           ),
         GridView.count(
@@ -141,9 +141,9 @@ class OrdersTabState extends State<OrdersTab> {
     padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
     children: [
       if (list.isEmpty)
-        const Padding(
+        Padding(
           padding: EdgeInsets.all(40),
-          child: Center(child: Text('Belum ada pesanan hari ini', style: T.caption)),
+          child: Center(child: Text('Belum ada pesanan hari ini', style: context.caption)),
         )
       else
         Panel(padding: EdgeInsets.zero, child: _OrderList(list, onTap: openOrder)),
@@ -165,9 +165,9 @@ class _TableCard extends StatelessWidget {
       child: Ink(
         padding: const EdgeInsets.all(12),
         decoration: BoxDecoration(
-          color: busy ? C.waitSoft : C.surface,
+          color: busy ? context.palette.waitSoft : context.palette.surface,
           borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: busy ? C.wait.withValues(alpha: .35) : C.line),
+          border: Border.all(color: busy ? context.palette.wait.withValues(alpha: .35) : context.palette.line),
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -176,9 +176,9 @@ class _TableCard extends StatelessWidget {
             const Spacer(),
             if (busy) ...[
               Text(rupiah(bill['total'] as num), style: T.strong.copyWith(fontFeatures: tnum)),
-              Text('${bill['items']} item · ${hm(DateTime.parse('${bill['created_at']}'))}', style: T.caption),
+              Text('${bill['items']} item · ${hm(DateTime.parse('${bill['created_at']}'))}', style: context.caption),
             ] else
-              const Text('Kosong', style: T.caption),
+              Text('Kosong', style: context.caption),
           ],
         ),
       ),
@@ -211,7 +211,7 @@ class _OrderList extends StatelessWidget {
                       ),
                       Text(
                         '${hm(DateTime.parse('${o['created_at']}'))} · ${o['type'] == 'take_away' ? 'Bawa pulang' : 'Makan di sini'}',
-                        style: T.caption,
+                        style: context.caption,
                       ),
                     ],
                   ),

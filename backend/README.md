@@ -86,3 +86,32 @@ Scope: owner and admin see all outlets of their business; area managers see outl
 - Real aggregator adapter (after the PRD §14 evaluation). Dynamic QRIS runs on the sandbox provider until then.
 - Gap detector and daily reconciliation jobs; canary on staging.
 - FCM wake-up (currently logged only).
+
+## DOKU SNAP dynamic QRIS
+
+Use the [DOKU QRIS integration guide](https://developers.doku.com/accept-payments/direct-api/snap/integration-guide/qris) and [B2B token guide](https://developers.doku.com/accept-payments/direct-api/snap/integration-guide/get-token-api/b2b). Enable QRIS for the merchant and register the RSA public key with DOKU. Run the API and worker with the same persistent `BARRAPOS_SECRETS_KEY` (32 bytes encoded as base64).
+
+For local setup, copy the DOKU section of `.env.example` into `.env` and fill in the values. Set `DOKU_PRIVATE_KEY_FILE` to the absolute path of the merchant PEM. Leave `DOKU_OUTLET_ID` empty for a business account. With `make dev` running, run `make doku-connect` from `backend` in another terminal. This uses `jq`, `curl` and `BARRAPOS_ADMIN_TOKEN` to create one sandbox account on the local API. Remove the setup credentials from `.env` after success. Restarting the server does not update stored accounts.
+
+For remote setup, send an authenticated HTTPS request to `POST /v1/ops/businesses/{business_id}/payment-accounts` with the admin bearer token. Keep the credentials in ops. The owner portal reads QRIS readiness without receiving keys.
+
+```json
+{
+  "provider": "doku",
+  "environment": "sandbox",
+  "merchant_id": "47435",
+  "doku": {
+    "client_id": "MCH-EXAMPLE",
+    "client_secret": "<client secret>",
+    "private_key": "-----BEGIN PRIVATE KEY-----\n<PEM data>\n-----END PRIVATE KEY-----",
+    "terminal_id": "A01",
+    "postal_code": "12190"
+  }
+}
+```
+
+- Replace the examples with the merchant's mall ID, SNAP credentials, terminal ID and postal code. Use an unencrypted RSA private key in PKCS#1 or PKCS#8 PEM format of at least 2048 bits. The backend encrypts the account configuration before storage.
+- Omit `outlet_id` for central settlement. For an outlet with `own_account`, supply its ID at the top level. Each scope supports one active account. Central outlets share the configured terminal and postal code.
+- Connection checks the [B2B token](https://developers.doku.com/accept-payments/direct-api/snap/integration-guide/get-token-api/b2b). Verify the client secret and QRIS configuration by generating a cashier QR and paying through the [sandbox simulator](https://sandbox.doku.com/qris-simulator/). Check that the cashier receives one payment and that cancelling a separate unpaid QR expires it. Use separate production credentials and `production` only after sandbox validation.
+- The worker queries DOKU for status. No inbound DOKU webhook is enabled. It schedules the first query after three seconds and requests another after five seconds while pending. Cancelled or expired intents use a 15-second interval through one minute past expiry. Queue delays and provider retries can extend these times. Check provider rate limits before rollout and reconcile later settlements separately.
+- Only successful status `00` with matching references and IDR amount enters the existing payment, ledger and announcement flow. Static QRIS stickers, refunds and customer-presented payments are outside this integration.

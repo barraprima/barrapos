@@ -73,7 +73,7 @@ class _CreatePinScreenState extends State<CreatePinScreen> {
                 const SizedBox(height: 8),
                 Text(
                   'Halo ${widget.session.staffName ?? ''}. PIN 4–6 angka dipakai untuk ganti kasir di HP ini, tanpa email.',
-                  style: const TextStyle(color: C.ink2, fontSize: 15, height: 1.4),
+                  style: TextStyle(color: context.palette.muted, fontSize: 15, height: 1.4),
                 ),
                 const Spacer(),
                 PinPad(key: pad, error: error, busy: busy, onDone: done, button: first == null ? 'Lanjut' : 'Simpan PIN'),

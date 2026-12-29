@@ -76,7 +76,7 @@ class _WhoScreenState extends State<WhoScreen> {
             children: [
               const Text('Siapa yang bertugas?', style: T.amountL),
               const SizedBox(height: 6),
-              const Text('Pilih nama Anda, lalu masukkan PIN.', style: TextStyle(color: C.ink2, fontSize: 15)),
+              Text('Pilih nama Anda, lalu masukkan PIN.', style: TextStyle(color: context.palette.muted, fontSize: 15)),
               const SizedBox(height: 20),
               if (loading && people.isEmpty) const Center(child: CircularProgressIndicator()),
               GridView.count(
@@ -93,9 +93,9 @@ class _WhoScreenState extends State<WhoScreen> {
                       onTap: () => pick(p),
                       child: Ink(
                         decoration: BoxDecoration(
-                          color: C.surface,
+                          color: context.palette.surface,
                           borderRadius: BorderRadius.circular(14),
-                          border: Border.all(color: C.line),
+                          border: Border.all(color: context.palette.line),
                         ),
                         child: Column(
                           mainAxisAlignment: MainAxisAlignment.center,
@@ -111,7 +111,7 @@ class _WhoScreenState extends State<WhoScreen> {
                                 style: T.strong,
                               ),
                             ),
-                            Text(roleLabel('${p['role']}'), style: T.caption),
+                            Text(roleLabel('${p['role']}'), style: context.caption),
                           ],
                         ),
                       ),
@@ -187,7 +187,7 @@ class _PinEntryScreenState extends State<PinEntryScreen> {
                   const SizedBox(height: 12),
                   Text('${p['name']}', style: T.title),
                   const SizedBox(height: 4),
-                  const Text('Masukkan PIN', style: T.caption),
+                  Text('Masukkan PIN', style: context.caption),
                   const Spacer(),
                   PinPad(length: null, button: 'Masuk', error: error, busy: busy, onDone: submit),
                 ],

@@ -87,4 +87,4 @@ func (Sandbox) CreateDynamicQR(_ context.Context, _ *Credentials, r DynamicQRReq
 	}, nil
 }
 
-func (Sandbox) CancelDynamicQR(context.Context, *Credentials, string) error { return nil }
+func (Sandbox) CancelDynamicQR(context.Context, *Credentials, string, string) error { return nil }

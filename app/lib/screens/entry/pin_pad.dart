@@ -60,8 +60,8 @@ class PinPadState extends State<PinPad> {
                 margin: const EdgeInsets.symmetric(horizontal: 8),
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
-                  color: i < pin.length ? C.ink : Colors.transparent,
-                  border: Border.all(color: i < pin.length ? C.ink : C.ink3, width: 2),
+                  color: i < pin.length ? context.palette.ink : Colors.transparent,
+                  border: Border.all(color: i < pin.length ? context.palette.ink : context.palette.faint, width: 2),
                 ),
               ),
           ],
@@ -71,7 +71,7 @@ class PinPadState extends State<PinPad> {
           child: Center(
             child: widget.busy
                 ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2.5))
-                : Text(widget.error ?? '', style: const TextStyle(color: C.problem, fontWeight: FontWeight.w600)),
+                : Text(widget.error ?? '', style: TextStyle(color: context.palette.problem, fontWeight: FontWeight.w600)),
           ),
         ),
         Keypad(thousands: false, keyHeight: 64, onKey: key),

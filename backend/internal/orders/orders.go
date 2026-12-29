@@ -56,6 +56,7 @@ type PricedLine struct {
 
 // Menu prices lines from the current menu (catalog module).
 type Menu interface {
+	ApplyOrderStock(ctx context.Context, tx pgx.Tx, outlet, order, number, actor string, quantities map[string]int64) error
 	Price(ctx context.Context, businessID, outletID string, lines []LineRequest) ([]PricedLine, error)
 }
 
@@ -276,7 +277,10 @@ func (s *Service) Create(ctx context.Context, in NewOrder) (Order, error) {
 			o.ID, cashier.MemberID, in.ClientRequestID, in.SendToKitchen); err != nil {
 			return err
 		}
-		return insertLines(ctx, tx, o.ID, 0, o.Lines)
+		if err := insertLines(ctx, tx, o.ID, 0, o.Lines); err != nil {
+			return err
+		}
+		return s.menu.ApplyOrderStock(ctx, tx, o.OutletID, o.ID, o.Number, cashier.MemberID, stockQuantities(o.Lines))
 	})
 	var pgErr *pgconn.PgError
 	if errors.As(err, &pgErr) && pgErr.Code == "23505" {
@@ -287,6 +291,16 @@ func (s *Service) Create(ctx context.Context, in NewOrder) (Order, error) {
 	}
 	logx.Ctx(ctx).Info().Str("order_id", o.ID).Str("number", o.Number).Int64("total", o.Total).Msg("order created")
 	return o, nil
+}
+
+func stockQuantities(lines []Line) map[string]int64 {
+	q := make(map[string]int64)
+	for _, l := range lines {
+		if l.ItemID != "" {
+			q[l.ItemID] += int64(l.Qty)
+		}
+	}
+	return q
 }
 
 func insertLines(ctx context.Context, tx pgx.Tx, orderID string, sortFrom int, lines []Line) error {
@@ -385,11 +399,11 @@ func (s *Service) AddLines(ctx context.Context, id string, in AddLines) (Order, 
 		return Order{}, err
 	}
 	err = db.InTx(ctx, s.pool, func(tx pgx.Tx) error {
-		var status string
+		var status, number string
 		var discount int64
 		var serviceBP, pb1BP, batch, sortFrom int
-		err := tx.QueryRow(ctx, `select status, discount, service_rate_bp, pb1_rate_bp from orders."order"
-			where id = $1 and outlet_id = $2 for update`, id, dev.OutletID).Scan(&status, &discount, &serviceBP, &pb1BP)
+		err := tx.QueryRow(ctx, `select status, number, discount, service_rate_bp, pb1_rate_bp from orders."order"
+			where id = $1 and outlet_id = $2 for update`, id, dev.OutletID).Scan(&status, &number, &discount, &serviceBP, &pb1BP)
 		if db.IsNoRows(err) {
 			return httpx.ErrNotFound
 		}
@@ -420,6 +434,9 @@ func (s *Service) AddLines(ctx context.Context, id string, in AddLines) (Order, 
 				Note: l.Note, LineTotal: l.LineTotal, Batch: batch})
 		}
 		if err := insertLines(ctx, tx, id, sortFrom, add); err != nil {
+			return err
+		}
+		if err := s.menu.ApplyOrderStock(ctx, tx, dev.OutletID, id, number, cashier.MemberID, stockQuantities(add)); err != nil {
 			return err
 		}
 		var subtotal int64
@@ -635,13 +652,24 @@ func (s *Service) Cancel(ctx context.Context, id string) (Order, error) {
 	if !ok {
 		return Order{}, httpx.ErrUnauthorized
 	}
-	tag, err := s.pool.Exec(ctx, `update orders."order" set status = 'cancelled', cancelled_at = now()
-		where id = $1 and outlet_id = $2 and status = 'awaiting_payment' and paid_amount = 0`, id, dev.OutletID)
+	cashier, ok := access.CashierFrom(ctx)
+	if !ok {
+		return Order{}, access.ErrNoCashier
+	}
+	err := db.InTx(ctx, s.pool, func(tx pgx.Tx) error {
+		var number string
+		err := tx.QueryRow(ctx, `update orders."order" set status = 'cancelled', cancelled_at = now()
+ where id = $1 and outlet_id = $2 and status = 'awaiting_payment' and paid_amount = 0 returning number`, id, dev.OutletID).Scan(&number)
+		if db.IsNoRows(err) {
+			return httpx.NewError(http.StatusConflict, "not_cancellable", "only unpaid orders can be cancelled")
+		}
+		if err != nil {
+			return err
+		}
+		return s.menu.ApplyOrderStock(ctx, tx, dev.OutletID, id, number, cashier.MemberID, nil)
+	})
 	if err != nil {
 		return Order{}, err
-	}
-	if tag.RowsAffected() == 0 {
-		return Order{}, httpx.NewError(http.StatusConflict, "not_cancellable", "only unpaid orders can be cancelled")
 	}
 	return s.Get(ctx, id)
 }

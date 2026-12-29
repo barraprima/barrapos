@@ -177,7 +177,7 @@ class _CashierTabState extends State<CashierTab> {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            const Text('Nominal', style: T.caption),
+                            Text('Nominal', style: context.caption),
                             const SizedBox(height: 4),
                             Amount(amount, style: T.amountXL),
                             const SizedBox(height: 12),

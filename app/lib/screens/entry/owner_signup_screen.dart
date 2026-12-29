@@ -93,14 +93,14 @@ class _OwnerSignupScreenState extends State<OwnerSignupScreen> {
         margin: const EdgeInsets.only(bottom: 12),
         padding: const EdgeInsets.all(16),
         decoration: BoxDecoration(
-          color: on ? C.accentSoft : C.surface,
+          color: on ? context.accentSoft : context.palette.surface,
           borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: on ? C.accent : C.line, width: on ? 2 : 1),
+          border: Border.all(color: on ? context.accent : context.palette.line, width: on ? 2 : 1),
         ),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Icon(on ? Icons.radio_button_checked : Icons.radio_button_off, color: on ? C.accent : C.ink3),
+            Icon(on ? Icons.radio_button_checked : Icons.radio_button_off, color: on ? context.accent : context.palette.faint),
             const SizedBox(width: 12),
             Expanded(
               child: Column(
@@ -113,7 +113,7 @@ class _OwnerSignupScreenState extends State<OwnerSignupScreen> {
                     ],
                   ),
                   const SizedBox(height: 4),
-                  Text(detail, style: T.caption),
+                  Text(detail, style: context.caption),
                 ],
               ),
             ),
@@ -138,8 +138,8 @@ class _OwnerSignupScreenState extends State<OwnerSignupScreen> {
             children: [
               LinearProgressIndicator(
                 value: (step + 1) / 4,
-                backgroundColor: C.surface2,
-                color: C.accent,
+                backgroundColor: context.palette.field,
+                color: context.accent,
                 minHeight: 3,
               ),
               Expanded(
@@ -153,20 +153,20 @@ class _OwnerSignupScreenState extends State<OwnerSignupScreen> {
                         field('Nama Anda', name, hint: 'Sari Wulandari', autofill: [AutofillHints.name]),
                         field('Email', email, hint: 'nama@contoh.com', type: TextInputType.emailAddress, autofill: [AutofillHints.email]),
                         field('Password', password, hint: 'Minimal 8 karakter', secret: true, autofill: [AutofillHints.newPassword]),
-                        const Text('Email dan password dipakai untuk portal dan untuk memasang HP baru.', style: T.caption),
+                        Text('Email dan password dipakai untuk portal dan untuk memasang HP baru.', style: context.caption),
                       ],
                       if (step == 1) ...[
                         field('Nama usaha', business, hint: 'Kopi Senja'),
                         field('Nama outlet pertama', outlet, hint: 'Tebet'),
-                        const Text('Outlet lain bisa ditambah nanti di portal.', style: T.caption),
+                        Text('Outlet lain bisa ditambah nanti di portal.', style: context.caption),
                       ],
                       if (step == 2) ...[
                         plan(false, 'Basic', 'Soundbox', 'Pengumuman QRIS, catat tunai, shift dan kas.'),
                         plan(true, 'Coba Pro 30 hari', 'Gratis', 'Menu, pesanan per meja, struk, pajak dan service.'),
                         const SizedBox(height: 4),
-                        const Text(
+                        Text(
                           'QRIS untuk usaha Anda disiapkan oleh tim BarraPOS. Sambil menunggu, Anda sudah bisa mencatat penjualan tunai.',
-                          style: T.caption,
+                          style: context.caption,
                         ),
                       ],
                     ],

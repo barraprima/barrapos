@@ -11,6 +11,7 @@ import (
 
 // RegisterBusiness adds the portal menu editor routes.
 func (s *Service) RegisterBusiness(g *echo.Group) {
+	s.registerInventory(g)
 	g.GET("/menu", func(c echo.Context) error {
 		ctx := c.Request().Context()
 		outletID := c.QueryParam("outlet_id")
@@ -101,6 +102,12 @@ func (s *Service) RegisterDevice(g *echo.Group) {
 		m, err := s.MenuFor(ctx, dev.BusinessID, dev.OutletID, false)
 		if err != nil {
 			return err
+		}
+		// Keep the manager's manual availability separate from stock.
+		for i, it := range m.Items {
+			if it.Sellable != nil && *it.Sellable == 0 {
+				m.Items[i].Available = false
+			}
 		}
 		etag := `"` + m.Version + `"`
 		if c.Request().Header.Get("If-None-Match") == etag {

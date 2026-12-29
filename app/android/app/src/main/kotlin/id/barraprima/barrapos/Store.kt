@@ -71,6 +71,22 @@ class Store(context: Context) {
         return true
     }
 
+    // Older builds stored either a style or an Android voice name in "voice".
+    private val legacyChoice get() = prefs.getString("voice", null)
+    var voice: String
+        get() = prefs.getString("voice_id", null)
+            ?: legacyChoice?.takeUnless { it in Announcer.styles }.orEmpty()
+        set(value) { prefs.edit().putString("voice_id", value).apply() }
+
+    var speechStyle: String
+        get() = prefs.getString("speech_style", null)
+            ?: legacyChoice?.takeIf { it in Announcer.styles } ?: "normal"
+        set(value) { prefs.edit().putString("speech_style", value).apply() }
+
+    var chime: String
+        get() = prefs.getString("chime", "classic") ?: "classic"
+        set(value) { prefs.edit().putString("chime", value).apply() }
+
     var speakEnabled: Boolean
         get() = prefs.getBoolean("speak", true)
         set(v) { prefs.edit().putBoolean("speak", v).apply() }

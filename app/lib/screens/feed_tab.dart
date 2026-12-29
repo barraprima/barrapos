@@ -61,7 +61,7 @@ class FeedTabState extends State<FeedTab> {
     return Scaffold(
       appBar: widget.embedded
           ? null
-          : homeBar(context, s, title: 'Transaksi', actions: [if (opened.isNotEmpty) Center(child: Text('sejak $opened  ', style: T.caption))]),
+          : homeBar(context, s, title: 'Transaksi', actions: [if (opened.isNotEmpty) Center(child: Text('sejak $opened  ', style: context.caption))]),
       body: RefreshIndicator(
         onRefresh: reload,
         child: ListView(
@@ -71,7 +71,7 @@ class FeedTabState extends State<FeedTab> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text('Total shift · ${entries.length} transaksi', style: const TextStyle(color: C.muted)),
+                  Text('Total shift · ${entries.length} transaksi', style: TextStyle(color: context.palette.muted)),
                   const SizedBox(height: 4),
                   Text(rupiah(sum(entries)), style: const TextStyle(fontSize: 30, fontWeight: FontWeight.w800)),
                 ],
@@ -95,10 +95,10 @@ class FeedTabState extends State<FeedTab> {
                       label: Text(label),
                       selected: filter == k,
                       showCheckmark: false,
-                      selectedColor: C.ink,
-                      labelStyle: TextStyle(color: filter == k ? Colors.white : C.muted, fontWeight: FontWeight.w600),
-                      backgroundColor: Colors.white,
-                      side: const BorderSide(color: C.line),
+                      selectedColor: context.palette.navyInk,
+                      labelStyle: TextStyle(color: filter == k ? Colors.white : context.palette.muted, fontWeight: FontWeight.w600),
+                      backgroundColor: context.palette.surface,
+                      side: BorderSide(color: context.palette.line),
                       shape: const StadiumBorder(),
                       onSelected: (_) => setState(() => filter = k),
                     ),
@@ -112,10 +112,10 @@ class FeedTabState extends State<FeedTab> {
                 child: Center(child: CircularProgressIndicator()),
               )
             else if (shown.isEmpty)
-              const Padding(
+              Padding(
                 padding: EdgeInsets.all(32),
                 child: Center(
-                  child: Text('Belum ada transaksi', style: TextStyle(color: C.muted)),
+                  child: Text('Belum ada transaksi', style: TextStyle(color: context.palette.muted)),
                 ),
               )
             else
@@ -124,7 +124,7 @@ class FeedTabState extends State<FeedTab> {
                 child: Column(
                   children: [
                     for (var i = 0; i < shown.length; i++) ...[
-                      if (i > 0) const Divider(height: 1, color: C.line),
+                      if (i > 0) Divider(height: 1, color: context.palette.line),
                       _Row(shown[i]),
                     ],
                   ],
@@ -145,7 +145,7 @@ class _Tile extends StatelessWidget {
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(label, style: const TextStyle(color: C.muted)),
+        Text(label, style: TextStyle(color: context.palette.muted)),
         const SizedBox(height: 4),
         Text(value, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
       ],
@@ -180,10 +180,10 @@ class _Row extends StatelessWidget {
             width: 44,
             height: 44,
             alignment: Alignment.center,
-            decoration: BoxDecoration(color: qris ? C.blueSoft : C.field, borderRadius: BorderRadius.circular(10)),
+            decoration: BoxDecoration(color: qris ? context.accentSoft : context.palette.field, borderRadius: BorderRadius.circular(10)),
             child: Text(
               qris ? 'QR' : 'Rp',
-              style: TextStyle(color: qris ? C.blue : C.muted, fontWeight: FontWeight.w700),
+              style: TextStyle(color: qris ? context.accent : context.palette.muted, fontWeight: FontWeight.w700),
             ),
           ),
           const SizedBox(width: 14),
@@ -196,7 +196,7 @@ class _Row extends StatelessWidget {
                   style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600),
                   overflow: TextOverflow.ellipsis,
                 ),
-                Text(sub, style: const TextStyle(color: C.muted)),
+                Text(sub, style: TextStyle(color: context.palette.muted)),
               ],
             ),
           ),
@@ -204,9 +204,9 @@ class _Row extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
               Text(rupiah(e['amount'] as num), style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
-              const Text(
+              Text(
                 'Lunas',
-                style: TextStyle(color: C.green, fontWeight: FontWeight.w600),
+                style: TextStyle(color: context.palette.paid, fontWeight: FontWeight.w600),
               ),
             ],
           ),

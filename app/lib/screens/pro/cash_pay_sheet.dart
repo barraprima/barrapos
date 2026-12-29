@@ -73,14 +73,14 @@ class _CashPayState extends State<_CashPay> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(widget.partial ? 'Split · bagian tunai' : 'Tunai · Pesanan ${widget.order['number']}', style: T.title),
-        Text('Tagihan ${rupiah(due)}', style: T.caption),
+        Text('Tagihan ${rupiah(due)}', style: context.caption),
         const SizedBox(height: 12),
-        Text(widget.partial ? 'Dibayar tunai' : 'Uang diterima', style: T.caption),
+        Text(widget.partial ? 'Dibayar tunai' : 'Uang diterima', style: context.caption),
         Amount(tendered),
         if (widget.partial && tendered > 0 && tendered < due)
-          Text('Sisa ${rupiah(due - tendered)} dibayar dengan QRIS', style: T.strong.copyWith(color: C.wait))
+          Text('Sisa ${rupiah(due - tendered)} dibayar dengan QRIS', style: T.strong.copyWith(color: context.palette.wait))
         else if (tendered >= due)
-          Text('Kembalian ${rupiah(tendered - due)}', style: T.heading.copyWith(color: C.paid)),
+          Text('Kembalian ${rupiah(tendered - due)}', style: T.heading.copyWith(color: context.palette.paid)),
         const SizedBox(height: 8),
         if (!widget.partial) Wrap(
           spacing: 8,
