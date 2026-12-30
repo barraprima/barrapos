@@ -107,26 +107,42 @@ class Api {
   }
 }
 
-/// The portal API with an account session, used only during the owner's
-/// first run in the app (sign-up, business, outlet, first cashiers).
+/// Short-lived account access for owner setup, separate from the POS session.
 class Portal {
   Portal(this.token);
   final String token;
 
   static Future<Map<String, dynamic>> signUp({required String name, required String email, required String password}) =>
-      _post('/v1/auth/signup', {'name': name, 'email': email.trim(), 'password': password}, null);
+      _request('POST', '/v1/auth/signup', {'name': name, 'email': email.trim(), 'password': password}, null);
 
-  Future<Map<String, dynamic>> post(String path, [Object? body]) => _post(path, body, token);
+  Future<Map<String, dynamic>> post(String path, [Object? body]) => _request('POST', path, body, token);
 
-  static Future<Map<String, dynamic>> _post(String path, Object? body, String? token) async {
+  static Future<Portal> login(String email, String password) async {
+    final result = await _request('POST', '/v1/auth/login', {'email': email.trim(), 'password': password}, null);
+    return Portal(result['token'] as String);
+  }
+
+  Future<Map<String, dynamic>> get(String path) => _request('GET', path, null, token);
+  Future<Map<String, dynamic>> patch(String path, Object body) => _request('PATCH', path, body, token);
+  Future<void> logout() async {
     try {
-      final r = await http
-          .post(
-            Uri.parse('$apiBase$path'),
-            headers: {'Content-Type': 'application/json', 'Authorization': ?(token == null ? null : 'Bearer $token')},
-            body: body == null ? null : jsonEncode(body),
-          )
-          .timeout(const Duration(seconds: 20));
+      await post('/v1/auth/logout');
+    } on ApiError {
+      // Never persist or reuse the setup token.
+    }
+  }
+
+  static Future<Map<String, dynamic>> _request(String method, String path, Object? body, String? token) async {
+    try {
+      final uri = Uri.parse('$apiBase$path');
+      final headers = {'Content-Type': 'application/json', if (token != null) 'Authorization': 'Bearer $token'};
+      final json = body == null ? null : jsonEncode(body);
+      final request = switch (method) {
+        'GET' => http.get(uri, headers: headers),
+        'PATCH' => http.patch(uri, headers: headers, body: json),
+        _ => http.post(uri, headers: headers, body: json),
+      };
+      final r = await request.timeout(const Duration(seconds: 20));
       return Api._decode(r);
     } on ApiError {
       rethrow;

@@ -6,7 +6,7 @@ import '../../ui/widgets.dart';
 
 /// J1 step 6, optional: add cashiers with a name and a PIN. An email is
 /// only needed for a cashier who signs in on another phone; that is done
-/// in the portal.
+/// under Outlet & kasir.
 class AddCashierScreen extends StatefulWidget {
   const AddCashierScreen({super.key, required this.session});
   final Session session;
@@ -33,6 +33,7 @@ class _AddCashierScreenState extends State<AddCashierScreen> {
         'role': 'cashier',
         'outlet_ids': [setup.outletId],
       });
+      if (!mounted) return;
       setState(() {
         added.add(name.text.trim());
         name.clear();
@@ -47,6 +48,8 @@ class _AddCashierScreenState extends State<AddCashierScreen> {
   }
 
   void finish() {
+    if (busy) return;
+    widget.session.ownerSetup?.portal.logout();
     widget.session.ownerSetup = null;
     Navigator.of(context).pop();
   }
@@ -67,7 +70,7 @@ class _AddCashierScreenState extends State<AddCashierScreen> {
           padding: const EdgeInsets.all(16),
           children: [
             Text(
-              'Kasir masuk di HP ini dengan nama dan PIN. Bisa juga ditambah nanti di Lainnya → Tim atau di portal.',
+              'Kasir masuk di HP ini dengan nama dan PIN. Bisa juga ditambah nanti di Lainnya → Outlet & kasir.',
               style: TextStyle(color: context.palette.muted, fontSize: 15, height: 1.4),
             ),
             const SizedBox(height: 20),
@@ -109,7 +112,11 @@ class _AddCashierScreenState extends State<AddCashierScreen> {
             const SizedBox(height: 8),
             Text('Beri tahu PIN ini ke kasir. Kasir bisa menggantinya nanti.', style: context.caption),
             const SizedBox(height: 20),
-            OutlineBtn(label: 'Tambah kasir', icon: Icons.person_add_alt_1_outlined, onPressed: valid && !busy ? add : null),
+            OutlineBtn(
+              label: 'Tambah kasir',
+              icon: Icons.person_add_alt_1_outlined,
+              onPressed: valid && !busy ? add : null,
+            ),
             const SizedBox(height: 12),
             PrimaryButton(label: added.isEmpty ? 'Lewati, mulai jualan' : 'Selesai', onPressed: finish),
           ],

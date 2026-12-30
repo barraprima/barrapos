@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../core/session.dart';
 import '../ui/theme.dart';
 import '../ui/widgets.dart';
+import 'login_screen.dart';
 
 /// Open a shift with the starting cash in the drawer.
 class OpenShiftScreen extends StatefulWidget {
@@ -36,13 +37,20 @@ class _OpenShiftScreenState extends State<OpenShiftScreen> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             const Text('Buka shift'),
-            Text(
-              '${s.staffName ?? ''} · ${s.outletLabel}',
-              style: context.caption,
-            ),
+            Text('${s.staffName ?? ''} · ${s.outletLabel}', style: context.caption),
           ],
         ),
         actions: [
+          if (s.canSetUp)
+            IconButton(
+              tooltip: 'Outlet & kasir',
+              icon: const Icon(Icons.storefront_outlined),
+              onPressed: busy
+                  ? null
+                  : () => Navigator.of(
+                      context,
+                    ).push(MaterialPageRoute(builder: (_) => LoginScreen(session: s, ownerTools: true))),
+            ),
           TextButton(onPressed: s.switchPerson, child: const Text('Ganti kasir')),
         ],
       ),

@@ -37,6 +37,7 @@ class Session extends ChangeNotifier {
 
   /// Role at sign-in: owner, admin, area_manager, outlet_manager, cashier.
   String role = 'cashier';
+  bool get canSetUp => role == 'owner' || role == 'admin';
   bool get manages => role != 'cashier';
 
   Map<String, dynamic>? shift;

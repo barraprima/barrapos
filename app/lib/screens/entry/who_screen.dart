@@ -19,7 +19,8 @@ class WhoScreen extends StatefulWidget {
 
 class _WhoScreenState extends State<WhoScreen> {
   late List<Map<String, dynamic>> people = widget.session.cachedPeople;
-  bool loading = true;
+  bool loading = true, failed = false;
+  String query = '';
 
   @override
   void initState() {
@@ -30,9 +31,15 @@ class _WhoScreenState extends State<WhoScreen> {
   Future<void> load() async {
     try {
       final p = await widget.session.people();
-      if (mounted) setState(() => people = p);
+      if (mounted) {
+        setState(() {
+          people = p;
+          failed = false;
+          if (p.length < 6) query = '';
+        });
+      }
     } catch (e) {
-      if (mounted && people.isEmpty) showError(context, e);
+      if (mounted) setState(() => failed = true);
     } finally {
       if (mounted) setState(() => loading = false);
     }
@@ -43,86 +50,147 @@ class _WhoScreenState extends State<WhoScreen> {
 
   Future<void> pick(Map<String, dynamic> p) async {
     if (p['has_pin'] != true) {
-      final ok = await showDialog<bool>(
-        context: context,
-        builder: (c) => AlertDialog(
-          title: Text('${p['name']} belum punya PIN'),
-          content: const Text('Masuk sekali dengan email dan password, lalu buat PIN. Atau minta pemilik membuatkan PIN.'),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Batal')),
-            FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Masuk dengan email')),
-          ],
-        ),
-      );
-      if (ok == true) emailLogin();
+      emailLogin();
       return;
     }
-    await Navigator.of(context).push(MaterialPageRoute(builder: (_) => PinEntryScreen(session: widget.session, person: p)));
+    await Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => PinEntryScreen(session: widget.session, person: p),
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     final s = widget.session;
+    final visible = people.where((p) => p['name'].toString().toLowerCase().contains(query));
     return Scaffold(
-      appBar: AppBar(
-        title: Text(s.outletLabel.isEmpty ? 'BarraPOS' : s.outletLabel, style: T.heading),
-        actions: [Padding(padding: const EdgeInsets.only(right: 12), child: SoundChip(session: s))],
-      ),
       body: SafeArea(
-        child: RefreshIndicator(
-          onRefresh: load,
-          child: ListView(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
-            children: [
-              const Text('Siapa yang bertugas?', style: T.amountL),
-              const SizedBox(height: 6),
-              Text('Pilih nama Anda, lalu masukkan PIN.', style: TextStyle(color: context.palette.muted, fontSize: 15)),
-              const SizedBox(height: 20),
-              if (loading && people.isEmpty) const Center(child: CircularProgressIndicator()),
-              GridView.count(
-                crossAxisCount: MediaQuery.of(context).size.width > 700 ? 5 : 3,
-                shrinkWrap: true,
-                physics: const NeverScrollableScrollPhysics(),
-                mainAxisSpacing: 12,
-                crossAxisSpacing: 12,
-                childAspectRatio: .9,
-                children: [
-                  for (final p in people)
-                    InkWell(
-                      borderRadius: BorderRadius.circular(14),
-                      onTap: () => pick(p),
-                      child: Ink(
-                        decoration: BoxDecoration(
-                          color: context.palette.surface,
-                          borderRadius: BorderRadius.circular(14),
-                          border: Border.all(color: context.palette.line),
-                        ),
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 760),
+            child: Column(
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(18, 16, 18, 8),
+                  child: Row(
+                    children: [
+                      Expanded(
                         child: Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
+                          crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Avatar('${p['name']}', size: 52),
-                            const SizedBox(height: 10),
-                            Padding(
-                              padding: const EdgeInsets.symmetric(horizontal: 6),
-                              child: Text(
-                                '${p['name']}',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: T.strong,
-                              ),
+                            Text(
+                              s.me['business_name'] ?? 'BarraPOS',
+                              style: context.caption,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
                             ),
-                            Text(roleLabel('${p['role']}'), style: context.caption),
+                            Text(
+                              s.me['outlet_name'] ?? 'Kasir',
+                              style: T.heading,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                            ),
                           ],
                         ),
                       ),
+                      const SizedBox(width: 8),
+                      SoundChip(session: s, compact: true),
+                    ],
+                  ),
+                ),
+                Expanded(
+                  child: RefreshIndicator(
+                    onRefresh: load,
+                    child: ListView(
+                      physics: const AlwaysScrollableScrollPhysics(),
+                      padding: const EdgeInsets.fromLTRB(18, 16, 18, 16),
+                      children: [
+                        const Text('Siapa yang bertugas?', style: T.title),
+                        const SizedBox(height: 6),
+                        Text('Pilih nama Anda untuk masuk ke kasir.', style: context.caption),
+                        const SizedBox(height: 16),
+                        if (people.length >= 6) ...[
+                          TextField(
+                            decoration: const InputDecoration(hintText: 'Cari nama', prefixIcon: Icon(Icons.search)),
+                            onChanged: (v) => setState(() => query = v.trim().toLowerCase()),
+                          ),
+                          const SizedBox(height: 12),
+                        ],
+                        if (failed)
+                          Panel(
+                            child: Column(
+                              children: [
+                                Text(
+                                  people.isEmpty
+                                      ? 'Daftar petugas belum dapat dimuat.'
+                                      : 'Menampilkan daftar terakhir. Hubungkan HP ke internet untuk masuk.',
+                                ),
+                                TextButton(onPressed: load, child: const Text('Coba lagi')),
+                              ],
+                            ),
+                          ),
+                        if (loading && people.isEmpty)
+                          const LinearProgressIndicator()
+                        else if (!failed && people.isEmpty)
+                          const Panel(
+                            child: Text('Belum ada petugas. Pemilik dapat menambahkan kasir lewat Kelola usaha.'),
+                          )
+                        else if (people.isNotEmpty && visible.isEmpty)
+                          const Text('Nama tidak ditemukan.'),
+                        for (final p in visible)
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 10),
+                            child: Panel(
+                              padding: EdgeInsets.zero,
+                              child: ListTile(
+                                onTap: () => pick(p),
+                                contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+                                leading: Avatar(p['name'], size: 44),
+                                title: Text(p['name'], style: T.strong, maxLines: 2, overflow: TextOverflow.ellipsis),
+                                subtitle: Text(roleLabel(p['role']), style: context.caption),
+                                trailing: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Text(
+                                      p['has_pin'] == true ? 'PIN' : 'Email',
+                                      style: T.strong.copyWith(color: context.accentDeep),
+                                    ),
+                                    Icon(Icons.chevron_right, color: context.palette.faint),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                      ],
                     ),
-                ],
-              ),
-              const SizedBox(height: 24),
-              Center(
-                child: TextButton(onPressed: emailLogin, child: const Text('Masuk dengan email dan password')),
-              ),
-            ],
+                  ),
+                ),
+                const Divider(height: 1),
+                Wrap(
+                  alignment: WrapAlignment.center,
+                  spacing: 8,
+                  children: [
+                    TextButton.icon(
+                      onPressed: emailLogin,
+                      icon: const Icon(Icons.mail_outline, size: 18),
+                      label: const Text('Masuk via email'),
+                    ),
+                    TextButton.icon(
+                      onPressed: () async {
+                        await Navigator.push(
+                          context,
+                          MaterialPageRoute(builder: (_) => LoginScreen(session: s, ownerTools: true)),
+                        );
+                        if (mounted) await load();
+                      },
+                      icon: const Icon(Icons.storefront_outlined, size: 18),
+                      label: const Text('Kelola usaha'),
+                    ),
+                  ],
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -151,7 +219,10 @@ class _PinEntryScreenState extends State<PinEntryScreen> {
   bool busy = false;
 
   Future<void> submit(String pin) async {
-    setState(() => busy = true);
+    setState(() {
+      busy = true;
+      error = null;
+    });
     try {
       await widget.session.pinLogin('${widget.person['user_id']}', pin);
       if (mounted) Navigator.of(context).popUntil((r) => r.isFirst);
@@ -174,22 +245,26 @@ class _PinEntryScreenState extends State<PinEntryScreen> {
   Widget build(BuildContext context) {
     final p = widget.person;
     return Scaffold(
-      appBar: AppBar(),
+      appBar: AppBar(title: Text(widget.session.me['outlet_name'] ?? 'Buka kasir', style: T.heading)),
       body: SafeArea(
         child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 420),
-            child: Padding(
-              padding: const EdgeInsets.all(16),
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(16),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 420),
               child: Column(
                 children: [
-                  Avatar('${p['name']}', size: 64),
-                  const SizedBox(height: 12),
-                  Text('${p['name']}', style: T.title),
+                  Avatar(p['name'], size: 60),
+                  const SizedBox(height: 10),
+                  Text(p['name'], style: T.title, textAlign: TextAlign.center),
                   const SizedBox(height: 4),
-                  Text('Masukkan PIN', style: context.caption),
-                  const Spacer(),
+                  Text('Masukkan PIN 4–6 angka', style: context.caption),
+                  const SizedBox(height: 24),
                   PinPad(length: null, button: 'Masuk', error: error, busy: busy, onDone: submit),
+                  TextButton(
+                    onPressed: busy ? null : () => Navigator.pop(context),
+                    child: const Text('Pilih petugas lain'),
+                  ),
                 ],
               ),
             ),

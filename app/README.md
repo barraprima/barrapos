@@ -20,9 +20,18 @@ fvm flutter run                        # against https://api.barraprima.com (sta
 fvm flutter run --dart-define=API_BASE=http://10.0.2.2:8080   # local backend from the emulator
 ```
 
-To pair: create a pairing code in the owner portal (or
-`POST /v1/portal/businesses/{id}/outlets/{id}/pairing-codes`) and type it
-on the first screen.
+## Sign-in paths
+
+- **Buka kasir** opens the register for a cashier or an owner working a shift.
+  Email users select from a searchable list if they have multiple outlets.
+- **Kelola usaha** opens outlet and cashier setup without starting a shift.
+  **Daftar usaha baru** starts registration separately.
+- For a PIN-only cashier, the owner opens **Kelola usaha → Outlet → Kode HP kasir**
+  on a trusted device. Enter the single-use code on the new phone under
+  **Buka kasir → Pakai kode dari pemilik**. Choose a name and enter a PIN.
+- Returning users select their name on the shared register. Email fallback
+  uses the paired outlet. To change outlets, unpair the phone first.
+- **Pasang layar dapur** uses a kitchen code issued from **Lainnya**.
 
 Known gaps: app icon, FCM wake-up, printer (Pro), offline cash queue.
 
@@ -31,3 +40,20 @@ Known gaps: app icon, FCM wake-up, printer (Pro), offline cash queue.
 Configure the ignored `android/key.properties` file with `storeFile` (absolute path or relative to `android/`), `storePassword`, `keyAlias` and `keyPassword`. Keep the upload key and credentials in a secure backup. Use the registered upload key for an existing Play app.
 
 Run `fvm flutter build appbundle --release --dart-define=API_BASE=https://api.barraprima.com` for the current staging endpoint. Before publishing, confirm the API host and check the version in `pubspec.yaml`. The output is `build/app/outputs/bundle/release/app-release.aab`.
+
+## Owner setup on Android
+
+Choose **Kelola usaha** on the welcome or staff screen, the storefront
+icon before opening a shift, or **Lainnya → Outlet & kasir** during a shift.
+Use an owner or admin email and password. A paired phone manages only its
+own business. An unpaired phone can select among eligible businesses.
+
+Create an outlet with its local time zone and business-day cutoff, then use
+**Tambah kasir di sini** to preselect that outlet. New outlets use the Basic
+plan and central settlement. Edit the outlet to update its receipt address.
+PIN cashiers need a configured phone. Email cashiers can set up a new
+phone by signing in and selecting an assigned outlet. Reassignments end
+active cashier sessions. Choose **Selesai** before handing back the device.
+
+Owner setup uses the existing account endpoints. The app keeps the setup
+token in memory and requests logout on exit. It does not re-pair the POS.

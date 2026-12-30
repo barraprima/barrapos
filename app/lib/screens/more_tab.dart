@@ -10,6 +10,7 @@ import 'device_style_screen.dart';
 import 'feed_tab.dart';
 import 'health_screen.dart';
 import 'home_shell.dart';
+import 'login_screen.dart';
 import 'pro/inventory_screen.dart';
 import 'pro/printer_screen.dart';
 import 'pro/products_screen.dart';
@@ -115,7 +116,8 @@ class _MoreTabState extends State<MoreTab> {
                 icon: Icons.tune_rounded,
                 title: 'Suara & tampilan',
                 sub: 'Nada pembayaran, ucapan nominal, warna',
-                onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => DeviceStyleScreen(session: s))),
+                onTap: () =>
+                    Navigator.of(context).push(MaterialPageRoute(builder: (_) => DeviceStyleScreen(session: s))),
               ),
             ]),
             if (s.pro) ...[
@@ -126,14 +128,16 @@ class _MoreTabState extends State<MoreTab> {
                     icon: Icons.restaurant_menu,
                     title: 'Produk',
                     sub: 'Tambah dan ubah menu, harga, dan pilihan',
-                    onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => ProductsScreen(session: s))),
+                    onTap: () =>
+                        Navigator.of(context).push(MaterialPageRoute(builder: (_) => ProductsScreen(session: s))),
                   ),
                 if (s.manages)
                   _Item(
                     icon: Icons.inventory_2_outlined,
                     title: 'Inventori',
                     sub: 'Stok masuk, keluar, opname, dan riwayat',
-                    onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => InventoryScreen(session: s))),
+                    onTap: () =>
+                        Navigator.of(context).push(MaterialPageRoute(builder: (_) => InventoryScreen(session: s))),
                   ),
                 if (s.manages)
                   _Item(
@@ -193,7 +197,16 @@ class _MoreTabState extends State<MoreTab> {
                   sub: 'HP atau tablet di dapur menerima pesanan',
                   onTap: kitchenCode,
                 ),
-              if (s.manages)
+              if (s.canSetUp)
+                _Item(
+                  icon: Icons.storefront_outlined,
+                  title: 'Outlet & kasir',
+                  sub: 'Atur outlet, akses kasir, dan PIN',
+                  onTap: () => Navigator.of(
+                    context,
+                  ).push(MaterialPageRoute(builder: (_) => LoginScreen(session: s, ownerTools: true))),
+                )
+              else if (s.manages)
                 const _Item(
                   icon: Icons.group_outlined,
                   title: 'Tim',
@@ -247,7 +260,10 @@ class _Group extends StatelessWidget {
     ),
     child: Column(
       children: [
-        for (var i = 0; i < items.length; i++) ...[if (i > 0) Divider(height: 1, color: context.palette.line), items[i]],
+        for (var i = 0; i < items.length; i++) ...[
+          if (i > 0) Divider(height: 1, color: context.palette.line),
+          items[i],
+        ],
       ],
     ),
   );
@@ -435,7 +451,11 @@ class _TablesState extends State<_Tables> {
                 ],
               ),
               const SizedBox(height: 12),
-              TextField(controller: text, maxLines: 14, decoration: const InputDecoration(hintText: 'Satu meja per baris')),
+              TextField(
+                controller: text,
+                maxLines: 14,
+                decoration: const InputDecoration(hintText: 'Satu meja per baris'),
+              ),
               const SizedBox(height: 8),
               Text('Urutan di sini sama dengan urutan di Pesanan. Nama bebas, mis. Teras 1.', style: context.caption),
             ],

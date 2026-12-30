@@ -296,6 +296,10 @@ Future<R?> showSheet<R>(BuildContext context, {required String title, required W
 
 String _friendly(ApiError e) {
   switch (e.code) {
+    case 'shared_account':
+      return 'Akun dipakai di usaha lain. Pemilik akun harus mengubah nama dan PIN sendiri.';
+    case 'forbidden':
+      return 'Akun ini tidak memiliki akses ke outlet tersebut.';
     case 'stock_changed':
       return 'Stok berubah. Buka kembali produk dan periksa jumlahnya.';
     case 'insufficient_stock':
@@ -327,6 +331,8 @@ String _friendly(ApiError e) {
     case 'not_found':
       return 'Data tidak ditemukan.';
   }
+  if (e.message.contains('password is required for a new account')) return 'Isi password awal untuk akun baru.';
+  if (e.message.contains('already a member')) return 'Akun sudah terdaftar. Ubah penugasan lewat daftar kasir.';
   if (e.message.contains('pairing code')) {
     return 'Kode salah, sudah dipakai, atau kedaluwarsa. Minta kode baru.';
   }
