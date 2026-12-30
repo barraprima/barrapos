@@ -211,3 +211,43 @@ func TestInventoryVariants(t *testing.T) {
 	check(large, 2)
 
 }
+
+func TestInventoryImport(t *testing.T) {
+	e := setup(t)
+	_, out := e.auth("/signup", map[string]string{"name": "Ari", "email": "ari@import.test", "password": "inventory-test"})
+	owner := out["token"].(string)
+	base := "/v1/portal/businesses/" + e.call("POST", "/v1/portal/businesses", owner, map[string]string{"name": "Kopi"}, 201)["id"].(string)
+	create := func(path, name string) string {
+		return e.call("POST", base+path, owner, map[string]any{"name": name, "base_price": 20000}, 201)["id"].(string)
+	}
+	a, b := create("/outlets", "Tebet"), create("/outlets", "Senayan")
+	e.call("POST", base+"/outlets/"+a+"/pro-trial", owner, nil, 200)
+	item := create("/items", "Kopi")
+	path := base + "/inventory/" + a
+	stock := map[string]any{"kind": "opening", "quantity": 10, "revision": 0, "minimum": 1}
+	recipe := map[string]any{"parts": map[string]int{"new:2": 20}, "revision": 1}
+	body := map[string]any{"outlet_id": a, "ingredients": map[string]any{"new:2": map[string]any{"name": "Gula", "unit": "g", "quantity": 100}}, "stock": map[string]any{item: stock}, "recipes": map[string]any{item: recipe}}
+	e.call("POST", base+"/inventory/"+b+"/import", owner, body, 400)
+	e.call("POST", path+"/import", owner, body, 409)
+	if len(e.call("GET", path, owner, nil, 200)["ingredients"].([]any)) != 0 {
+		t.Fatal("partial import")
+	}
+	recipe["revision"] = 0
+	e.call("POST", path+"/import", owner, body, 200)
+	inv := e.call("GET", path, owner, nil, 200)
+	ing := inv["ingredients"].([]any)[0].(map[string]any)["id"].(string)
+	if inv["recipes"].(map[string]any)[item].(map[string]any)["parts"].(map[string]any)[ing] != float64(20) {
+		t.Fatal("ingredient mapping")
+	}
+	delete(body, "ingredients")
+	delete(body, "recipes")
+	e.call("POST", path+"/import", owner, body, 409)
+	stock["kind"] = "count"
+	stock["revision"] = 1
+	stock["quantity"] = 7
+	e.call("POST", path+"/import", owner, body, 200)
+	rows := e.call("GET", path+"/"+item, owner, nil, 200)["movements"].([]any)
+	if len(rows) != 2 || rows[0].(map[string]any)["balance"] != float64(7) {
+		t.Fatal("unexpected stock count")
+	}
+}

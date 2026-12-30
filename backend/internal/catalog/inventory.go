@@ -64,6 +64,7 @@ func (s *Service) inventoryScope(ctx context.Context, outlet string) (access.Sco
 
 func (s *Service) registerInventory(g *echo.Group) {
 	g.GET("/inventory/:outlet", s.inventory)
+	g.POST("/inventory/:outlet/import", s.importInventory)
 	g.POST("/inventory/:outlet/ingredients", s.createIngredient)
 	g.POST("/inventory/:outlet/:item/recipe", s.saveRecipe)
 	g.POST("/inventory/:outlet/:item", func(c echo.Context) error {
@@ -110,66 +111,78 @@ var shortStock = httpx.NewError(http.StatusConflict, "insufficient_stock", "Stok
 
 func (s *Service) adjust(ctx context.Context, sc access.Scope, outlet, item string, in adjustment) (stock, error) {
 	var result stock
+	err := db.InTx(ctx, s.pool, func(tx pgx.Tx) error {
+		var err error
+		result, err = adjustTx(ctx, tx, sc, outlet, item, in)
+		return err
+	})
+	return result, stockError(err)
+}
+
+func stockError(err error) error {
+	var pg *pgconn.PgError
+	if errors.As(err, &pg) && pg.ConstraintName == "stock_sku" {
+		return httpx.NewError(409, "duplicate_sku", "SKU sudah digunakan di outlet ini.")
+	}
+	return err
+}
+
+func adjustTx(ctx context.Context, tx pgx.Tx, sc access.Scope, outlet, item string, in adjustment) (stock, error) {
+	var result stock
 	in.Note = strings.TrimSpace(in.Note)
 	if in.Quantity == nil || *in.Quantity < 0 || *in.Quantity > 1_000_000_000 || len(in.Note) > 500 ||
 		(in.Minimum != nil && (*in.Minimum < 0 || *in.Minimum > 1_000_000_000)) {
 		return result, httpx.BadRequest("Jumlah atau catatan tidak valid.")
 	}
-	err := db.InTx(ctx, s.pool, func(tx pgx.Tx) error {
-		// Serialize first activation against order lines for previously untracked items.
-		var id string
-		var err error
-		if ids.HasPrefix(item, "ing") {
-			err = tx.QueryRow(ctx, `select id from catalog.ingredient where outlet_id=$1 and id=$2`, outlet, item).Scan(&id)
-		} else {
-			id, err = lockOwner(ctx, tx, item, sc.BusinessID, outlet)
-		}
-		if db.IsNoRows(err) {
-			return httpx.ErrNotFound
-		}
-		if err != nil {
-			return err
-		}
-		current, err := lockStock(ctx, tx, outlet, item)
-		if err != nil {
-			return err
-		}
-		if current.Revision != in.Revision || (in.Kind == "opening") != (current.Revision == 0) {
-			return staleStock
-		}
-		delta := *in.Quantity
-		switch in.Kind {
-		case "opening", "count":
-			delta -= current.Quantity
-		case "in", "out":
-			if delta == 0 {
-				return httpx.BadRequest("Jumlah harus positif.")
-			}
-			if in.Kind == "out" {
-				delta = -delta
-			}
-		default:
-			return httpx.BadRequest("Jenis perubahan tidak valid.")
-		}
-		if (in.Kind == "out" || in.Kind == "count") && in.Note == "" {
-			return httpx.BadRequest("Isi alasan perubahan stok.")
-		}
-		if in.Minimum != nil {
-			current.Minimum = *in.Minimum
-		}
-		if in.SKU != nil {
-			current.SKU = strings.TrimSpace(*in.SKU)
-			if len(current.SKU) > 64 {
-				return httpx.BadRequest("SKU maksimal 64 karakter.")
-			}
-		}
-		result, err = recordStock(ctx, tx, outlet, item, current, delta, in.Kind, sc.UserID, in.Note, "")
-		return err
-	})
-	var pg *pgconn.PgError
-	if errors.As(err, &pg) && pg.ConstraintName == "stock_sku" {
-		return result, httpx.NewError(409, "duplicate_sku", "SKU sudah digunakan di outlet ini.")
+
+	// Serialize first activation against order lines for previously untracked items.
+	var id string
+	var err error
+	if ids.HasPrefix(item, "ing") {
+		err = tx.QueryRow(ctx, `select id from catalog.ingredient where outlet_id=$1 and id=$2`, outlet, item).Scan(&id)
+	} else {
+		id, err = lockOwner(ctx, tx, item, sc.BusinessID, outlet)
 	}
+	if db.IsNoRows(err) {
+		return result, httpx.ErrNotFound
+	}
+	if err != nil {
+		return result, err
+	}
+	current, err := lockStock(ctx, tx, outlet, item)
+	if err != nil {
+		return result, err
+	}
+	if current.Revision != in.Revision || (in.Kind == "opening") != (current.Revision == 0) {
+		return result, staleStock
+	}
+	delta := *in.Quantity
+	switch in.Kind {
+	case "opening", "count":
+		delta -= current.Quantity
+	case "in", "out":
+		if delta == 0 {
+			return result, httpx.BadRequest("Jumlah harus positif.")
+		}
+		if in.Kind == "out" {
+			delta = -delta
+		}
+	default:
+		return result, httpx.BadRequest("Jenis perubahan tidak valid.")
+	}
+	if (in.Kind == "out" || in.Kind == "count") && in.Note == "" {
+		return result, httpx.BadRequest("Isi alasan perubahan stok.")
+	}
+	if in.Minimum != nil {
+		current.Minimum = *in.Minimum
+	}
+	if in.SKU != nil {
+		current.SKU = strings.TrimSpace(*in.SKU)
+		if len(current.SKU) > 64 {
+			return result, httpx.BadRequest("SKU maksimal 64 karakter.")
+		}
+	}
+	result, err = recordStock(ctx, tx, outlet, item, current, delta, in.Kind, sc.UserID, in.Note, "")
 	return result, err
 }
 
