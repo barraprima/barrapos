@@ -81,6 +81,8 @@ class Session extends ChangeNotifier {
   Stream<PaymentEvent> get payments => _payments.stream;
   SharedPreferences? _prefs;
 
+  bool get cashEnabled => me['payment_methods']?['cash'] != false;
+  bool get dynamicEnabled => me['payment_methods']?['qris_dynamic'] != false;
   bool get pro => me['pro'] == true;
 
   /// Print the receipt automatically once an order is paid.
@@ -366,6 +368,7 @@ class Session extends ChangeNotifier {
   Future<bool> _handle(ApiError e) async {
     // Only the native token refresh can say the device is revoked; a
     // stray 401 must never unpair the counter phone.
+    if (e.code == 'payment_disabled') await refreshMe();
     if (e.code == 'device_revoked') {
       await unpair();
       return true;

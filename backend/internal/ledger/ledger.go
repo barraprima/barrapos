@@ -31,15 +31,19 @@ type Shifts interface {
 	OpenShiftID(ctx context.Context, deviceID string) (string, error)
 }
 
+type PaymentSettings interface {
+	CashEnabled(context.Context, string, string) (bool, error)
+}
 type Service struct {
-	pool   *pgxpool.Pool
-	clock  Clock
-	shifts Shifts
-	now    func() time.Time
+	methods PaymentSettings
+	pool    *pgxpool.Pool
+	clock   Clock
+	shifts  Shifts
+	now     func() time.Time
 }
 
-func NewService(pool *pgxpool.Pool, clock Clock, shifts Shifts) *Service {
-	return &Service{pool: pool, clock: clock, shifts: shifts, now: time.Now}
+func NewService(pool *pgxpool.Pool, clock Clock, shifts Shifts, methods PaymentSettings) *Service {
+	return &Service{methods: methods, pool: pool, clock: clock, shifts: shifts, now: time.Now}
 }
 
 type Entry struct {
@@ -98,6 +102,16 @@ func (s *Service) RecordCashSale(ctx context.Context, in CashSale) (Entry, error
 	}
 	if in.ClientRequestID == "" || len(in.ClientRequestID) > 64 {
 		return Entry{}, httpx.BadRequest("client_request_id is required (max 64 characters)")
+	}
+	enabled, err := s.methods.CashEnabled(ctx, dev.BusinessID, dev.OutletID)
+	if err != nil {
+		return Entry{}, err
+	}
+	if !enabled {
+		if prev, err := s.byClientRequest(ctx, dev.ID, in.ClientRequestID); err == nil {
+			return prev, nil
+		}
+		return Entry{}, httpx.NewError(409, "payment_disabled", "Pembayaran tunai dinonaktifkan untuk outlet ini.")
 	}
 	shiftID, err := s.shifts.OpenShiftID(ctx, dev.ID)
 	if err != nil {

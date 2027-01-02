@@ -11,16 +11,12 @@ import '../../ui/widgets.dart';
 /// paid order.
 /// With [partial] (Split), less than the bill is accepted; the rest is paid
 /// by QRIS.
-Future<Map<String, dynamic>?> showCashPaySheet(
-  BuildContext context,
-  Session s,
-  Map<String, dynamic> order, {
-  bool partial = false,
-}) => showModalBottomSheet<Map<String, dynamic>>(
-  context: context,
-  isScrollControlled: true,
-  builder: (_) => _CashPay(session: s, order: order, partial: partial),
-);
+Future<Map<String, dynamic>?> showCashPaySheet(BuildContext context, Session s, Map<String, dynamic> order, {bool partial = false}) =>
+    showModalBottomSheet<Map<String, dynamic>>(
+      context: context,
+      isScrollControlled: true,
+      builder: (_) => _CashPay(session: s, order: order, partial: partial),
+    );
 
 class _CashPay extends StatefulWidget {
   const _CashPay({required this.session, required this.order, this.partial = false});
@@ -51,10 +47,7 @@ class _CashPayState extends State<_CashPay> {
     setState(() => busy = true);
     try {
       final o = await widget.session.call(
-        () => widget.session.api.post('/orders/${widget.order['id']}/pay/cash', {
-          'tendered': tendered,
-          'client_request_id': crid,
-        }),
+        () => widget.session.api.post('/orders/${widget.order['id']}/pay/cash', {'tendered': tendered, 'client_request_id': crid}),
       );
       widget.session.refreshShift();
       if (mounted) Navigator.pop(context, o);
@@ -78,17 +71,23 @@ class _CashPayState extends State<_CashPay> {
         Text(widget.partial ? 'Dibayar tunai' : 'Uang diterima', style: context.caption),
         Amount(tendered),
         if (widget.partial && tendered > 0 && tendered < due)
-          Text('Sisa ${rupiah(due - tendered)} dibayar dengan QRIS', style: T.strong.copyWith(color: context.palette.wait))
+          Text(
+            due - tendered < 1000 || due - tendered > 10000000
+                ? 'Sisa QRIS harus antara Rp1.000 dan Rp10.000.000.'
+                : 'Sisa ${rupiah(due - tendered)} dibayar dengan QRIS',
+            style: T.strong.copyWith(color: context.palette.wait),
+          )
         else if (tendered >= due)
           Text('Kembalian ${rupiah(tendered - due)}', style: T.heading.copyWith(color: context.palette.paid)),
         const SizedBox(height: 8),
-        if (!widget.partial) Wrap(
-          spacing: 8,
-          children: [
-            for (final q in quick)
-              ActionChip(label: Text(q == due ? 'Uang pas' : rupiah(q)), onPressed: () => setState(() => tendered = q)),
-          ],
-        ),
+        if (!widget.partial)
+          Wrap(
+            spacing: 8,
+            children: [
+              for (final q in quick)
+                ActionChip(label: Text(q == due ? 'Uang pas' : rupiah(q)), onPressed: () => setState(() => tendered = q)),
+            ],
+          ),
         Keypad(keyHeight: 48, onKey: (k) => setState(() => tendered = applyKey(tendered, k, max: 100000000))),
         const SizedBox(height: 8),
         SizedBox(
@@ -96,7 +95,9 @@ class _CashPayState extends State<_CashPay> {
           child: PrimaryButton(
             label: widget.partial && tendered < due ? 'Terima tunai, lanjut QRIS' : 'Terima tunai',
             busy: busy,
-            onPressed: tendered >= due || (widget.partial && tendered > 0) ? pay : null,
+            onPressed: tendered >= due || (widget.partial && tendered > 0 && due - tendered >= 1000 && due - tendered <= 10000000)
+                ? pay
+                : null,
           ),
         ),
       ],

@@ -71,7 +71,9 @@ class _CashierTabState extends State<CashierTab> {
         final paid = await showCashPaySheet(context, s, order);
         if (paid != null && mounted) {
           await Navigator.of(context).push(
-            MaterialPageRoute(builder: (_) => ReceiptScreen(session: s, orderId: '${paid['id']}', order: paid)),
+            MaterialPageRoute(
+              builder: (_) => ReceiptScreen(session: s, orderId: '${paid['id']}', order: paid),
+            ),
           );
         }
       }
@@ -85,9 +87,7 @@ class _CashierTabState extends State<CashierTab> {
 
   void addToCart() {
     if (amount <= 0) return;
-    widget.session.cart.add(
-      CartLine.custom(note.text.trim().isEmpty ? 'Nominal' : note.text.trim(), amount),
-    );
+    widget.session.cart.add(CartLine.custom(note.text.trim().isEmpty ? 'Nominal' : note.text.trim(), amount));
     toast(context, '${rupiah(amount)} masuk ke pesanan');
     reset();
     widget.onAddedToCart?.call();
@@ -99,11 +99,7 @@ class _CashierTabState extends State<CashierTab> {
     setState(() => busy = true);
     try {
       final it = await widget.session.call(
-        () => widget.session.api.post('/payment-intents', {
-          'amount': amount,
-          'note': note.text.trim(),
-          'client_request_id': requestId(),
-        }),
+        () => widget.session.api.post('/payment-intents', {'amount': amount, 'note': note.text.trim(), 'client_request_id': requestId()}),
       );
       if (!mounted) return;
       final paid = await Navigator.of(context).push<bool>(
@@ -126,10 +122,7 @@ class _CashierTabState extends State<CashierTab> {
       context: context,
       builder: (c) => AlertDialog(
         title: const Text('Catat penjualan tunai?'),
-        content: Text(
-          '${rupiah(amount)}${note.text.trim().isEmpty ? '' : '\n${note.text.trim()}'}',
-          style: const TextStyle(fontSize: 18),
-        ),
+        content: Text('${rupiah(amount)}${note.text.trim().isEmpty ? '' : '\n${note.text.trim()}'}', style: const TextStyle(fontSize: 18)),
         actions: [
           TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Batal')),
           FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Catat')),
@@ -140,11 +133,7 @@ class _CashierTabState extends State<CashierTab> {
     setState(() => busy = true);
     try {
       await widget.session.call(
-        () => widget.session.api.post('/cash-sales', {
-          'amount': amount,
-          'note': note.text.trim(),
-          'client_request_id': requestId(),
-        }),
+        () => widget.session.api.post('/cash-sales', {'amount': amount, 'note': note.text.trim(), 'client_request_id': requestId()}),
       );
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Tunai ${rupiah(amount)} dicatat')));
@@ -204,20 +193,24 @@ class _CashierTabState extends State<CashierTab> {
                         ),
                       Row(
                         children: [
-                          Expanded(
-                            flex: 2,
-                            child: OutlineBtn(label: 'Tunai', onPressed: busy ? null : cash),
-                          ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            flex: 4,
-                            child: PrimaryButton(
-                              label: 'Tampilkan QRIS',
-                              icon: Icons.qr_code_2,
-                              busy: busy,
-                              onPressed: amount >= 1000 ? qris : null,
+                          if (!s.cashEnabled && !s.dynamicEnabled)
+                            const Expanded(child: Text('Metode pembayaran belum tersedia. Hubungi pemilik outlet.')),
+                          if (s.cashEnabled)
+                            Expanded(
+                              flex: 2,
+                              child: OutlineBtn(label: 'Tunai', onPressed: busy ? null : cash),
                             ),
-                          ),
+                          if (s.cashEnabled && s.dynamicEnabled) const SizedBox(width: 12),
+                          if (s.dynamicEnabled)
+                            Expanded(
+                              flex: 4,
+                              child: PrimaryButton(
+                                label: 'Tampilkan QRIS',
+                                icon: Icons.qr_code_2,
+                                busy: busy,
+                                onPressed: amount >= 1000 && amount <= 10000000 ? qris : null,
+                              ),
+                            ),
                         ],
                       ),
                     ],

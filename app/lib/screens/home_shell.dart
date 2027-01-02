@@ -54,6 +54,8 @@ class HomeShellState extends State<HomeShell> {
   void go(String name) {
     setState(() => tab = name);
     switch (name) {
+      case 'checkout':
+        widget.session.refreshMe();
       case 'orders':
         ordersKey.currentState?.reload();
       case 'transactions':

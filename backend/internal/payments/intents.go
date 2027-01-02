@@ -96,6 +96,13 @@ func (s *Intents) Create(ctx context.Context, in NewIntent) (Intent, error) {
 	if existing, err := s.byClientRequest(ctx, dev.ID, in.ClientRequestID); err == nil {
 		return existing, nil
 	}
+	m, err := s.accounts.methods(ctx, dev.BusinessID, dev.OutletID)
+	if err != nil {
+		return Intent{}, err
+	}
+	if !m.Dynamic {
+		return Intent{}, httpx.NewError(409, "payment_disabled", "QRIS dinamis dinonaktifkan untuk outlet ini.")
+	}
 	shiftID, err := s.shifts.OpenShiftID(ctx, dev.ID)
 	if err != nil {
 		return Intent{}, err
@@ -339,4 +346,13 @@ func (w *CancelProviderQRWorker) Work(ctx context.Context, job *river.Job[Cancel
 		return err
 	}
 	return nil
+}
+
+// PendingOrderQR returns only a cashier-issued code for the exact unpaid balance.
+func (s *Intents) PendingOrderQR(ctx context.Context, orderID string, due int64) (string, error) {
+	var code string
+	err := s.pool.QueryRow(ctx, `select coalesce((select qr_string from payments.payment_intent
+ where order_id=$1 and amount=$2 and status='pending' and expires_at>now()+interval '10 seconds'
+ order by created_at desc limit 1),'')`, orderID, due).Scan(&code)
+	return code, err
 }

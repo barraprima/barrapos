@@ -20,6 +20,7 @@ class FeedTab extends StatefulWidget {
 class FeedTabState extends State<FeedTab> {
   List<Map<String, dynamic>> entries = [];
   String filter = 'all';
+  String channel = 'all';
   bool loading = true;
 
   @override
@@ -29,13 +30,9 @@ class FeedTabState extends State<FeedTab> {
   }
 
   Future<void> reload() async {
-    final since =
-        widget.session.shift?['opened_at'] ??
-        DateTime.now().subtract(const Duration(hours: 24)).toUtc().toIso8601String();
+    final since = widget.session.shift?['opened_at'] ?? DateTime.now().subtract(const Duration(hours: 24)).toUtc().toIso8601String();
     try {
-      final r = await widget.session.call(
-        () => widget.session.api.get('/feed?since=${Uri.encodeQueryComponent('$since')}'),
-      );
+      final r = await widget.session.call(() => widget.session.api.get('/feed?since=${Uri.encodeQueryComponent('$since')}'));
       if (mounted) setState(() => entries = (r['entries'] as List? ?? []).cast<Map<String, dynamic>>());
     } catch (e) {
       if (mounted) showError(context, e);
@@ -53,7 +50,7 @@ class FeedTabState extends State<FeedTab> {
     final cash = entries.where((e) => e['method'] == 'cash').toList();
     int sum(List<Map<String, dynamic>> l) => l.fold(0, (a, e) => a + (e['amount'] as num).toInt());
     final shown = filter == 'qris'
-        ? qris
+        ? qris.where((e) => channel == 'all' || e['method'] == channel).toList()
         : filter == 'cash'
         ? cash
         : entries;
@@ -61,7 +58,12 @@ class FeedTabState extends State<FeedTab> {
     return Scaffold(
       appBar: widget.embedded
           ? null
-          : homeBar(context, s, title: 'Transaksi', actions: [if (opened.isNotEmpty) Center(child: Text('sejak $opened  ', style: context.caption))]),
+          : homeBar(
+              context,
+              s,
+              title: 'Transaksi',
+              actions: [if (opened.isNotEmpty) Center(child: Text('sejak $opened  ', style: context.caption))],
+            ),
       body: RefreshIndicator(
         onRefresh: reload,
         child: ListView(
@@ -80,31 +82,33 @@ class FeedTabState extends State<FeedTab> {
             const SizedBox(height: 12),
             Row(
               children: [
-                Expanded(child: _Tile('QRIS · ${qris.length}', rupiah(sum(qris)))),
+                Expanded(child: _Tile('QR Payment · ${qris.length}', rupiah(sum(qris)))),
                 const SizedBox(width: 12),
-                Expanded(child: _Tile('Tunai · ${cash.length}', rupiah(sum(cash)))),
+                Expanded(child: _Tile('Cash · ${cash.length}', rupiah(sum(cash)))),
               ],
             ),
             const SizedBox(height: 14),
-            Row(
-              children: [
-                for (final (k, label) in [('all', 'Semua'), ('qris', 'QRIS'), ('cash', 'Tunai')])
-                  Padding(
-                    padding: const EdgeInsets.only(right: 8),
-                    child: ChoiceChip(
-                      label: Text(label),
-                      selected: filter == k,
-                      showCheckmark: false,
-                      selectedColor: context.palette.navyInk,
-                      labelStyle: TextStyle(color: filter == k ? Colors.white : context.palette.muted, fontWeight: FontWeight.w600),
-                      backgroundColor: context.palette.surface,
-                      side: BorderSide(color: context.palette.line),
-                      shape: const StadiumBorder(),
-                      onSelected: (_) => setState(() => filter = k),
-                    ),
-                  ),
-              ],
+            _Choices(
+              values: const {'all': 'Semua', 'cash': 'Cash', 'qris': 'QR Payment'},
+              value: filter,
+              select: (k) => setState(() {
+                filter = k;
+                channel = 'all';
+              }),
             ),
+            if (filter == 'qris') ...[
+              const SizedBox(height: 6),
+              _Choices(
+                values: const {'all': 'Semua channel', 'qris_dynamic': 'QRIS', 'qris_static': 'QRIS Static'},
+                value: channel,
+                select: (k) => setState(() => channel = k),
+              ),
+            ],
+            if (filter != 'all' && !loading)
+              Padding(
+                padding: const EdgeInsets.only(top: 12),
+                child: Text('${shown.length} transaksi · ${rupiah(sum(shown))}', style: T.strong),
+              ),
             const SizedBox(height: 12),
             if (loading)
               const Padding(
@@ -123,10 +127,7 @@ class FeedTabState extends State<FeedTab> {
                 padding: EdgeInsets.zero,
                 child: Column(
                   children: [
-                    for (var i = 0; i < shown.length; i++) ...[
-                      if (i > 0) Divider(height: 1, color: context.palette.line),
-                      _Row(shown[i]),
-                    ],
+                    for (var i = 0; i < shown.length; i++) ...[if (i > 0) Divider(height: 1, color: context.palette.line), _Row(shown[i])],
                   ],
                 ),
               ),
@@ -135,6 +136,31 @@ class FeedTabState extends State<FeedTab> {
       ),
     );
   }
+}
+
+class _Choices extends StatelessWidget {
+  const _Choices({required this.values, required this.value, required this.select});
+  final Map<String, String> values;
+  final String value;
+  final ValueChanged<String> select;
+  @override
+  Widget build(BuildContext context) => Wrap(
+    spacing: 8,
+    children: [
+      for (final choice in values.entries)
+        ChoiceChip(
+          label: Text(choice.value),
+          selected: value == choice.key,
+          showCheckmark: false,
+          selectedColor: context.palette.navyInk,
+          labelStyle: TextStyle(color: value == choice.key ? Colors.white : context.palette.muted, fontWeight: FontWeight.w600),
+          backgroundColor: context.palette.surface,
+          side: BorderSide(color: context.palette.line),
+          shape: const StadiumBorder(),
+          onSelected: (_) => select(choice.key),
+        ),
+    ],
+  );
 }
 
 class _Tile extends StatelessWidget {
@@ -147,7 +173,10 @@ class _Tile extends StatelessWidget {
       children: [
         Text(label, style: TextStyle(color: context.palette.muted)),
         const SizedBox(height: 4),
-        Text(value, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text(value, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
+        ),
       ],
     ),
   );
@@ -162,16 +191,14 @@ class _Row extends StatelessWidget {
     final qris = method.startsWith('qris');
     final at = hm(DateTime.parse('${e['occurred_at']}'));
     final note = '${e['note'] ?? ''}';
-    final title = note.isNotEmpty
-        ? note
-        : (method == 'qris_static'
-              ? 'QRIS stiker'
-              : qris
-              ? 'QRIS'
-              : 'Tunai');
-    final sub = qris
-        ? '$at · ${issuerLabel('${e['issuer'] ?? ''}')} · ${method == 'qris_static' ? 'statis' : 'dinamis'}'
-        : '$at · tunai';
+    final label = switch (method) {
+      'cash' => 'Tunai',
+      'qris_static' => 'QRIS Static',
+      'qris_dynamic' => 'QRIS',
+      _ => method,
+    };
+    final title = note.isNotEmpty ? note : label;
+    final sub = [at, if (note.isNotEmpty) label, if (qris) issuerLabel('${e['issuer'] ?? ''}')].where((v) => v.isNotEmpty).join(' · ');
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
       child: Row(

@@ -62,6 +62,7 @@ func (s *Service) RegisterDevice(g *echo.Group) {
 
 // RegisterCashier adds checkout routes (signed-in cashier).
 func (s *Service) RegisterCashier(g *echo.Group) {
+	s.registerInbox(g)
 	g.POST("/orders", func(c echo.Context) error {
 		var in NewOrder
 		if err := c.Bind(&in); err != nil {

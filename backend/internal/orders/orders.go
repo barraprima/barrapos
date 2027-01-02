@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"reflect"
 	"strings"
 	"time"
 
@@ -57,11 +58,13 @@ type PricedLine struct {
 
 // Menu prices lines from the current menu (catalog module).
 type Menu interface {
+	GuestMenu(context.Context, string, string) (any, error)
 	ApplyOrderStock(ctx context.Context, tx pgx.Tx, outlet, order, number, actor string, lines []Line) error
 	Price(ctx context.Context, businessID, outletID string, lines []LineRequest) ([]PricedLine, error)
 }
 
 type OutletInfo struct {
+	Settlement           string
 	BusinessID           string
 	Name, Address, NPWPD string
 	ServiceRateBP        int
@@ -85,6 +88,8 @@ type QRIS struct {
 
 // Payments creates the dynamic QRIS of an order (payments module).
 type Payments interface {
+	GuestQRReady(context.Context, OutletInfo, string) (bool, error)
+	PendingOrderQR(context.Context, string, int64) (string, error)
 	CreateOrderQRIS(ctx context.Context, orderID string, amount int64, note, clientRequestID string) (QRIS, error)
 }
 
@@ -194,6 +199,10 @@ type NewOrder struct {
 // Create prices the cart on the server and stores the order, awaiting
 // payment. Idempotent on (device, client_request_id).
 func (s *Service) Create(ctx context.Context, in NewOrder) (Order, error) {
+	return s.create(ctx, in, nil)
+}
+
+func (s *Service) create(ctx context.Context, in NewOrder, guest *scanRequest) (Order, error) {
 	dev, ok := access.DeviceFrom(ctx)
 	if !ok {
 		return Order{}, httpx.ErrUnauthorized
@@ -205,8 +214,10 @@ func (s *Service) Create(ctx context.Context, in NewOrder) (Order, error) {
 	if in.ClientRequestID == "" || len(in.ClientRequestID) > 64 {
 		return Order{}, httpx.BadRequest("client_request_id is required")
 	}
-	if existing, err := s.byClientRequest(ctx, dev.ID, in.ClientRequestID); err == nil {
-		return existing, nil
+	if guest == nil {
+		if existing, err := s.byClientRequest(ctx, dev.ID, in.ClientRequestID); err == nil {
+			return existing, nil
+		}
 	}
 	if in.Type == "" {
 		in.Type = "dine_in"
@@ -246,6 +257,12 @@ func (s *Service) Create(ctx context.Context, in NewOrder) (Order, error) {
 	}
 	o.Discount = in.Discount
 	o.Service, o.Tax, o.Total = Totals(o.Subtotal, o.Discount, info.ServiceRateBP, info.PB1RateBP)
+	if guest != nil {
+		o.Source = "table"
+		if o.Total != guest.Total || !reflect.DeepEqual(lines, guest.Priced) {
+			return Order{}, httpx.NewError(409, "menu_changed", "menu changed")
+		}
+	}
 	day, err := bizday.Of(time.Now(), info.TimeZone, info.Cutoff)
 	if err != nil {
 		return Order{}, err
@@ -255,6 +272,22 @@ func (s *Service) Create(ctx context.Context, in NewOrder) (Order, error) {
 		return Order{}, err
 	}
 	err = db.InTx(ctx, s.pool, func(tx pgx.Tx) error {
+		if o.Type == "dine_in" && o.TableLabel != "" {
+			// Serialize POS and web acceptance for the same saved table.
+			var key string
+			err := tx.QueryRow(ctx, "select coalesce(scan_key,'') from orders.outlet_table where outlet_id=$1 and label=$2 for update", dev.OutletID, o.TableLabel).Scan(&key)
+			if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+				return err
+			}
+			if guest != nil && (key == "" || guest.Key != key) {
+				return httpx.ErrNotFound
+			}
+			if id, err := s.openBillAt(ctx, tx, dev.OutletID, o.TableLabel); err == nil {
+				return &TableBusy{Code: "table_busy", OrderID: id, Message: "table busy"}
+			} else if !errors.Is(err, pgx.ErrNoRows) {
+				return err
+			}
+		}
 		var n int
 		if err := tx.QueryRow(ctx, `
 			insert into orders.counter (outlet_id, business_day, last) values ($1, $2, 1)
@@ -266,11 +299,11 @@ func (s *Service) Create(ctx context.Context, in NewOrder) (Order, error) {
 		if err := tx.QueryRow(ctx, `
 			insert into orders."order" (id, business_id, outlet_id, number, business_day, status, source, type, table_label, customer_name, note,
 				subtotal, discount, service, tax, total, service_rate_bp, pb1_rate_bp, device_id, member_id, shift_id, client_request_id, receipt_token)
-			values ($1, $2, $3, $4, $5, $6, 'pos', $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22)
+			values ($1, $2, $3, $4, $5, $6, $23, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22)
 			returning created_at`,
 			o.ID, dev.BusinessID, o.OutletID, o.Number, o.BusinessDay, o.Status, o.Type, o.TableLabel, o.CustomerName, o.Note,
 			o.Subtotal, o.Discount, o.Service, o.Tax, o.Total, o.ServiceRateBP, o.PB1RateBP, dev.ID, cashier.MemberID, "",
-			in.ClientRequestID, o.ReceiptToken).Scan(&o.CreatedAt); err != nil {
+			in.ClientRequestID, o.ReceiptToken, o.Source).Scan(&o.CreatedAt); err != nil {
 			return err
 		}
 		if _, err := tx.Exec(ctx, `insert into orders.order_batch (order_id, batch, member_id, client_request_id, sent_at)
@@ -281,10 +314,19 @@ func (s *Service) Create(ctx context.Context, in NewOrder) (Order, error) {
 		if err := insertLines(ctx, tx, o.ID, 0, o.Lines); err != nil {
 			return err
 		}
+		if guest != nil {
+			tag, err := tx.Exec(ctx, "update orders.scan_request set order_id=$1 where id=$2 and outlet_id=$3 and scan_key=$4 and "+pendingSQL, o.ID, guest.ID, o.OutletID, guest.Key)
+			if err != nil {
+				return err
+			}
+			if tag.RowsAffected() != 1 {
+				return scanClosed
+			}
+		}
 		return s.menu.ApplyOrderStock(ctx, tx, o.OutletID, o.ID, o.Number, cashier.MemberID, o.Lines)
 	})
 	var pgErr *pgconn.PgError
-	if errors.As(err, &pgErr) && pgErr.Code == "23505" {
+	if guest == nil && errors.As(err, &pgErr) && pgErr.Code == "23505" {
 		return s.byClientRequest(ctx, dev.ID, in.ClientRequestID)
 	}
 	if err != nil {

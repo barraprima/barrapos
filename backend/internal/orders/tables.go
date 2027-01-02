@@ -19,6 +19,7 @@ type Table struct {
 	OutletID string    `json:"outlet_id"`
 	Label    string    `json:"label"`
 	Sort     int       `json:"sort"`
+	ScanKey  string    `json:"scan_key,omitempty"`
 	OpenBill *OpenBill `json:"open_bill,omitempty"`
 }
 
@@ -79,14 +80,18 @@ func (s *Service) OutletTables(ctx context.Context, outletID string) ([]Table, e
 	if !sc.Allows(outletID) {
 		return nil, access.ErrForbidden
 	}
-	rows, err := s.pool.Query(ctx, `select id, outlet_id, label, sort from orders.outlet_table
+	rows, err := s.pool.Query(ctx, `select id, outlet_id, label, sort, coalesce(scan_key,'') from orders.outlet_table
 		where business_id = $1 and outlet_id = $2 order by sort, label`, sc.BusinessID, outletID)
 	if err != nil {
 		return nil, err
 	}
 	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (Table, error) {
 		var t Table
-		return t, r.Scan(&t.ID, &t.OutletID, &t.Label, &t.Sort)
+		err := r.Scan(&t.ID, &t.OutletID, &t.Label, &t.Sort, &t.ScanKey)
+		if !sc.IsAdmin() {
+			t.ScanKey = ""
+		}
+		return t, err
 	})
 }
 

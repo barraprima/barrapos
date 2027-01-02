@@ -314,6 +314,8 @@ func (s *Accounts) RegisterOps(g *echo.Group) {
 
 // QRISStatus is what the portal shows: provider-neutral, no keys.
 type QRISStatus struct {
+	Methods map[string]Methods `json:"methods"`
+	Sandbox bool               `json:"sandbox"`
 	// BusinessReady: dynamic QRIS works at central-settlement outlets.
 	BusinessReady bool `json:"business_ready"`
 	// ReadyOutlets: own-account outlets whose QRIS works.
@@ -330,7 +332,9 @@ type StickerQRIS struct {
 }
 
 // RegisterStatus adds GET /qris (portal, any manager role).
-func RegisterStatus(g *echo.Group, accounts *Accounts, qrs *StaticQRs) {
+func (s *Intents) RegisterStatus(g *echo.Group, qrs *StaticQRs) {
+	accounts := s.accounts
+	g.PUT("/outlets/:outlet_id/payment-methods", s.saveMethods)
 	g.GET("/qris", func(c echo.Context) error {
 		ctx := c.Request().Context()
 		sc, err := access.MustScope(ctx)
@@ -341,8 +345,29 @@ func RegisterStatus(g *echo.Group, accounts *Accounts, qrs *StaticQRs) {
 		if err != nil {
 			return err
 		}
-		st := QRISStatus{ReadyOutlets: []string{}, Stickers: []StickerQRIS{}}
+		st := QRISStatus{Methods: map[string]Methods{}, Sandbox: s.fallback == "sandbox", ReadyOutlets: []string{}, Stickers: []StickerQRIS{}}
+		rows, err := s.pool.Query(ctx, `select outlet_id,cash,qris_dynamic,revision from payments.outlet_methods where business_id=$1`, sc.BusinessID)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var id string
+			var m Methods
+			if err := rows.Scan(&id, &m.Cash, &m.Dynamic, &m.Revision); err != nil {
+				return err
+			}
+			if sc.Allows(id) {
+				st.Methods[id] = m
+			}
+		}
+		if err := rows.Err(); err != nil {
+			return err
+		}
 		for _, a := range list {
+			if _, ok := s.providers[a.Provider].(DynamicQRProvider); !ok || (a.OutletID != "" && !sc.Allows(a.OutletID)) {
+				continue
+			}
 			if a.OutletID == "" {
 				st.BusinessReady = true
 			} else {
@@ -356,6 +381,18 @@ func RegisterStatus(g *echo.Group, accounts *Accounts, qrs *StaticQRs) {
 		for _, q := range stickers {
 			if q.Scope == "outlet" && !sc.Allows(q.OutletID) {
 				continue
+			}
+			if !sc.IsAdmin() && q.Scope == "business" {
+				var visible []string
+				for _, target := range q.AnnounceOutletIDs {
+					if sc.Allows(target) {
+						visible = append(visible, target)
+					}
+				}
+				if len(visible) == 0 {
+					continue
+				}
+				q.AnnounceOutletIDs = visible
 			}
 			st.Stickers = append(st.Stickers, StickerQRIS{ID: q.ID, Label: q.ProviderQRRef, Scope: q.Scope, OutletID: q.OutletID, AnnounceOutletIDs: q.AnnounceOutletIDs})
 		}

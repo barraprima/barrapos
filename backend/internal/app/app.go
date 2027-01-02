@@ -96,7 +96,7 @@ func Build(cfg config.Config, pool *pgxpool.Pool, runJobs bool, opts Options) (*
 	workers := river.NewWorkers()
 	a.Staff = staff.NewService(pool)
 	a.Catalog = catalog.NewService(pool, outlets)
-	a.Ledger = ledger.NewService(pool, a.Tenant, a.Staff)
+	a.Ledger = ledger.NewService(pool, a.Tenant, a.Staff, a.Accounts)
 	a.Staff.SetCashTotals(a.Ledger)
 	a.Staff.SetLoginDeps(deviceRegistrar{a.Devices}, accountsAdapter{a.Identity}, outletAdapter{a.Tenant})
 	// identity publishes AccessChanged; staff ends that person's POS sessions.
@@ -164,6 +164,7 @@ func (a *App) RegisterAPI(e *echo.Echo) {
 			ExposeHeaders:    []string{requestid.Header},
 		}))
 	}
+	a.Orders.RegisterScan(e.Group("/v1/scan", middleware.BodyLimit("32K"), middleware.RateLimiter(middleware.NewRateLimiterMemoryStore(15))))
 	app := e.Group("/v1/app")
 	a.Devices.RegisterApp(app)  // pair, token: no device auth yet
 	a.Staff.RegisterPublic(app) // cashier email + password login
@@ -195,11 +196,12 @@ func (a *App) RegisterAPI(e *echo.Echo) {
 	a.Tenant.RegisterBusiness(biz)
 	a.Identity.RegisterBusiness(biz, a.Tenant)
 	a.Devices.RegisterBusiness(biz)
-	payments.RegisterStatus(biz, a.Accounts, a.StaticQRs)
+	a.Intents.RegisterStatus(biz, a.StaticQRs)
 	a.Staff.RegisterBusiness(biz)
 	a.Ledger.RegisterBusiness(biz)
 	a.Catalog.RegisterBusiness(biz)
 	a.Orders.RegisterBusiness(biz)
+	biz.PUT("/outlets/:outlet_id/tables/:table_id/scan", a.Orders.SetScan)
 
 	ops := e.Group("/v1/ops", a.opsAuth)
 	a.Tenant.RegisterOps(ops)
@@ -312,8 +314,13 @@ func (a *App) deviceMe(c echo.Context) error {
 	if err != nil {
 		return err
 	}
+	methods, err := a.Intents.DeviceMethods(ctx, biz.ID, out.ID, out.SettlementMode)
+	if err != nil {
+		return err
+	}
 	return c.JSON(http.StatusOK, map[string]any{
-		"device_id": dev.ID, "device_name": name, "mode": dev.Mode,
+		"payment_methods": methods,
+		"device_id":       dev.ID, "device_name": name, "mode": dev.Mode,
 		"outlet_id": out.ID, "outlet_name": out.Name, "time_zone": out.TimeZone,
 		"address": out.Address, "npwpd": out.NPWPD, "service_rate_bp": out.ServiceRateBP, "pb1_rate_bp": out.PB1RateBP,
 		"plan": out.Plan, "pro": out.Pro, "pro_trial_until": out.ProTrialUntil,
@@ -481,7 +488,7 @@ func (m menuAdapter) Price(ctx context.Context, businessID, outletID string, lin
 
 func (o outletAdapter) OutletInfo(ctx context.Context, id string) (orders.OutletInfo, error) {
 	out, err := o.t.GetOutlet(ctx, id)
-	return orders.OutletInfo{BusinessID: out.BusinessID, Name: out.Name, Address: out.Address, NPWPD: out.NPWPD, ServiceRateBP: out.ServiceRateBP,
+	return orders.OutletInfo{Settlement: out.SettlementMode, BusinessID: out.BusinessID, Name: out.Name, Address: out.Address, NPWPD: out.NPWPD, ServiceRateBP: out.ServiceRateBP,
 		PB1RateBP: out.PB1RateBP, Pro: out.Pro, TimeZone: out.TimeZone, Cutoff: out.BusinessDayCutoff}, err
 }
 
@@ -497,4 +504,40 @@ type cashAdapter struct{ l *ledger.Service }
 func (a cashAdapter) RecordCash(ctx context.Context, orderID string, amount int64, note, crid string) (string, error) {
 	e, err := a.l.RecordCashSale(ctx, ledger.CashSale{Amount: amount, Note: note, ClientRequestID: crid, OrderID: orderID})
 	return e.ID, err
+}
+
+// Only customer-facing fields cross the public menu boundary.
+func (m menuAdapter) GuestMenu(ctx context.Context, biz, out string) (any, error) {
+	menu, err := m.MenuFor(ctx, biz, out, false)
+	if err != nil {
+		return nil, err
+	}
+	items := []any{}
+	for _, it := range menu.Items {
+		if !it.Available || it.Hidden || it.Sellable != nil && *it.Sellable <= 0 {
+			continue
+		}
+		groups := []any{}
+		for _, g := range it.OptionGroups {
+			options := []any{}
+			for _, o := range g.Options {
+				if o.Sellable != nil && *o.Sellable <= 0 {
+					continue
+				}
+				options = append(options, map[string]any{"id": o.ID, "name": o.Name, "price_delta": o.PriceDelta})
+			}
+			groups = append(groups, map[string]any{"id": g.ID, "name": g.Name, "min_select": g.MinSelect, "max_select": g.MaxSelect, "options": options})
+		}
+		items = append(items, map[string]any{"id": it.ID, "name": it.Name, "description": it.Description, "category_id": it.CategoryID, "price": it.Price, "option_groups": groups})
+	}
+	return map[string]any{"categories": menu.Categories, "items": items}, nil
+}
+
+func (a intentAdapter) PendingOrderQR(ctx context.Context, orderID string, due int64) (string, error) {
+	return a.i.PendingOrderQR(ctx, orderID, due)
+}
+
+func (a intentAdapter) GuestQRReady(ctx context.Context, info orders.OutletInfo, outlet string) (bool, error) {
+	m, err := a.i.DeviceMethods(ctx, info.BusinessID, outlet, info.Settlement)
+	return m.Dynamic, err
 }

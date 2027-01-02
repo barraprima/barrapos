@@ -101,7 +101,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
 
   Future<void> pay() async {
     final t = previewTotals(cart.subtotal, cart.discount, s.serviceBp, s.pb1Bp);
-    final method = await pickPayMethod(context, t.total);
+    final method = await pickPayMethod(context, s, t.total);
     if (method == null || !mounted) return;
     setState(() => busy = true);
     try {

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../../core/format.dart';
@@ -6,6 +7,7 @@ import '../../ui/theme.dart';
 import '../../ui/widgets.dart';
 import '../home_shell.dart';
 import 'bill_screen.dart';
+import 'pay.dart';
 import 'receipt_screen.dart';
 
 /// Pesanan: tables with their open bills, and today's orders.
@@ -21,13 +23,147 @@ class OrdersTabState extends State<OrdersTab> {
   List<Map<String, dynamic>> tables = [];
   String view = 'tables';
 
+  Timer? inboxTimer;
+  bool polling = false, offline = false;
+  String? deciding;
+  List<Map<String, dynamic>> requests = [];
   Session get s => widget.session;
 
   @override
   void initState() {
     super.initState();
     reload();
+    poll();
+    inboxTimer = Timer.periodic(const Duration(seconds: 6), (_) => poll());
   }
+
+  @override
+  void dispose() {
+    inboxTimer?.cancel();
+    super.dispose();
+  }
+
+  Future<void> poll() async {
+    if (polling || deciding != null || WidgetsBinding.instance.lifecycleState == AppLifecycleState.paused) return;
+    polling = true;
+    try {
+      final data = await s.call(() => s.api.get('/scan-requests'));
+      if (!mounted) return;
+      final incoming = (data['requests'] as List? ?? []).cast<Map<String, dynamic>>();
+      final fresh = incoming.where((r) => !requests.any((old) => old['id'] == r['id'])).toList();
+      if (fresh.isNotEmpty) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text("Pesanan QR baru · ${fresh.first['table_label']}"),
+            action: SnackBarAction(
+              label: "Lihat",
+              onPressed: () {
+                if (!mounted) return;
+                HomeShell.of(context)?.go("orders");
+                setState(() => view = "scan");
+              },
+            ),
+          ),
+        );
+      }
+      if (fresh.isNotEmpty || incoming.length != requests.length || offline) {
+        setState(() {
+          requests = incoming;
+          offline = false;
+        });
+      }
+    } catch (_) {
+      if (mounted && !offline) setState(() => offline = true);
+    } finally {
+      polling = false;
+    }
+  }
+
+  Future<void> decide(String id, bool accept) async {
+    if (deciding != null) return;
+    final qr = requests.any((r) => r['id'] == id && r['wants_qris'] == true);
+    setState(() => deciding = id);
+    try {
+      final result = await s.call(() => s.api.post('/scan-requests/$id/${accept ? "accept" : "reject"}'));
+      if (!mounted) return;
+      setState(() => requests = requests.where((r) => r["id"] != id).toList());
+      if (accept) {
+        s.loadMenu();
+        reload();
+        if (qr) {
+          unawaited(collectQR(result));
+        } else {
+          unawaited(openBill(result['id'] as String));
+        }
+      }
+    } catch (e) {
+      if (mounted) showError(context, e);
+    } finally {
+      if (mounted) {
+        setState(() => deciding = null);
+        poll();
+      }
+    }
+  }
+
+  Future<void> collectQR(Map<String, dynamic> order) async {
+    try {
+      await payOrder(context, s, order, 'qris', clearCart: false);
+      if (mounted) reload();
+    } catch (e) {
+      if (!mounted) return;
+      showError(context, e);
+      await openBill(order['id'] as String);
+    }
+  }
+
+  Widget scanView() => RefreshIndicator(
+    onRefresh: poll,
+    child: ListView(
+      physics: const AlwaysScrollableScrollPhysics(),
+      padding: const EdgeInsets.all(16),
+      children: [
+        if (offline)
+          const Text('Antrean belum tersambung. Tarik untuk memuat ulang.')
+        else if (requests.isEmpty)
+          const Center(child: Text('Belum ada pesanan QR.')),
+        for (final r in requests)
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text("${r['table_label']} · ${r['customer_name']}", style: Theme.of(context).textTheme.titleMedium),
+                  Text(r["wants_qris"] == true ? "Bayar QRIS" : "Bayar di kasir"),
+                  const Divider(),
+                  for (final line in r["lines"]) ...[
+                    Text("${line['qty']} × ${line['name']}"),
+                    for (final option in line["options"]) Text("  + ${option['name']}"),
+                    if (line['note'] != null) Text("Catatan: ${line['note']}"),
+                    const SizedBox(height: 8),
+                  ],
+                  Text(rupiah(r["total"]), style: Theme.of(context).textTheme.titleMedium),
+                  Wrap(
+                    spacing: 8,
+                    children: [
+                      OutlinedButton(
+                        onPressed: deciding != null || offline ? null : () => decide(r["id"], false),
+                        child: const Text('Tolak'),
+                      ),
+                      FilledButton(
+                        onPressed: deciding != null || offline ? null : () => decide(r["id"], true),
+                        child: const Text('Terima & kirim ke dapur'),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+      ],
+    ),
+  );
 
   Future<void> reload() async {
     try {
@@ -47,14 +183,14 @@ class OrdersTabState extends State<OrdersTab> {
   /// table typed by hand).
   List<Map<String, dynamic>> get looseBills {
     final listed = {for (final t in tables) '${t['label']}'};
-    return (orders ?? [])
-        .where((o) => o['status'] == 'awaiting_payment' && !listed.contains('${o['table_label']}'))
-        .toList();
+    return (orders ?? []).where((o) => o['status'] == 'awaiting_payment' && !listed.contains('${o['table_label']}')).toList();
   }
 
   Future<void> openBill(String orderId) async {
     final r = await Navigator.of(context).push<String>(
-      MaterialPageRoute(builder: (_) => BillScreen(session: s, orderId: orderId)),
+      MaterialPageRoute(
+        builder: (_) => BillScreen(session: s, orderId: orderId),
+      ),
     );
     if (r == 'add' && mounted) HomeShell.of(context)?.go('checkout');
     reload();
@@ -70,7 +206,9 @@ class OrdersTabState extends State<OrdersTab> {
   Future<void> openOrder(Map<String, dynamic> o) async {
     if (o['status'] == 'awaiting_payment') return openBill('${o['id']}');
     await Navigator.of(context).push(
-      MaterialPageRoute(builder: (_) => ReceiptScreen(session: s, orderId: '${o['id']}', fromHistory: true)),
+      MaterialPageRoute(
+        builder: (_) => ReceiptScreen(session: s, orderId: '${o['id']}', fromHistory: true),
+      ),
     );
   }
 
@@ -85,13 +223,15 @@ class OrdersTabState extends State<OrdersTab> {
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
             child: Segmented(
-              options: const [('tables', 'Meja'), ('today', 'Hari ini')],
+              options: [('tables', 'Meja'), ('scan', requests.isEmpty ? 'QR' : 'QR (${requests.length})'), ('today', 'Hari ini')],
               value: view,
               onChanged: (v) => setState(() => view = v),
             ),
           ),
           Expanded(
-            child: list == null
+            child: view == "scan"
+                ? scanView()
+                : list == null
                 ? const Center(child: CircularProgressIndicator())
                 : RefreshIndicator(onRefresh: reload, child: view == 'tables' ? tablesView() : todayView(list)),
           ),
@@ -125,7 +265,10 @@ class OrdersTabState extends State<OrdersTab> {
         ),
         if (loose.isNotEmpty) ...[
           const SectionLabel('Tagihan terbuka lainnya'),
-          Panel(padding: EdgeInsets.zero, child: _OrderList(loose, onTap: openOrder)),
+          Panel(
+            padding: EdgeInsets.zero,
+            child: _OrderList(loose, onTap: openOrder),
+          ),
         ],
       ],
     );
@@ -146,7 +289,10 @@ class OrdersTabState extends State<OrdersTab> {
           child: Center(child: Text('Belum ada pesanan hari ini', style: context.caption)),
         )
       else
-        Panel(padding: EdgeInsets.zero, child: _OrderList(list, onTap: openOrder)),
+        Panel(
+          padding: EdgeInsets.zero,
+          child: _OrderList(list, onTap: openOrder),
+        ),
     ],
   );
 }
@@ -205,10 +351,7 @@ class _OrderList extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(
-                        '${o['number']}${'${o['table_label'] ?? ''}'.isEmpty ? '' : ' · ${o['table_label']}'}',
-                        style: T.strong,
-                      ),
+                      Text('${o['number']}${'${o['table_label'] ?? ''}'.isEmpty ? '' : ' · ${o['table_label']}'}', style: T.strong),
                       Text(
                         '${hm(DateTime.parse('${o['created_at']}'))} · ${o['type'] == 'take_away' ? 'Bawa pulang' : 'Makan di sini'}',
                         style: context.caption,

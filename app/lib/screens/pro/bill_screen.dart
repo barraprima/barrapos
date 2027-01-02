@@ -54,7 +54,7 @@ class _BillScreenState extends State<BillScreen> {
   Future<void> pay() async {
     final o = order!;
     final due = (o['total'] as num) - (o['paid_amount'] as num? ?? 0);
-    final method = await pickPayMethod(context, due);
+    final method = await pickPayMethod(context, s, due);
     if (method == null || !mounted) return;
     setState(() => busy = true);
     try {

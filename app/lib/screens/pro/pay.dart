@@ -17,7 +17,9 @@ Future<bool> payOrder(BuildContext context, Session s, Map<String, dynamic> orde
     o = paid;
     if (o['status'] == 'paid') {
       await Navigator.of(context).push(
-        MaterialPageRoute(builder: (_) => ReceiptScreen(session: s, orderId: '${o['id']}', order: o, clearCart: clearCart)),
+        MaterialPageRoute(
+          builder: (_) => ReceiptScreen(session: s, orderId: '${o['id']}', order: o, clearCart: clearCart),
+        ),
       );
       return true;
     }
@@ -39,22 +41,35 @@ Future<bool> payOrder(BuildContext context, Session s, Map<String, dynamic> orde
 }
 
 /// QRIS / Tunai / Split picker.
-Future<String?> pickPayMethod(BuildContext context, num total) => showSheet<String>(
-  context,
-  title: 'Bayar',
-  builder: (c) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      Amount(total),
-      const SizedBox(height: 16),
-      PrimaryButton(label: 'Tampilkan QRIS', icon: Icons.qr_code_2, onPressed: () => Navigator.pop(c, 'qris')),
-      const SizedBox(height: 10),
-      OutlineBtn(label: 'Terima tunai', icon: Icons.payments_outlined, onPressed: () => Navigator.pop(c, 'cash')),
-      const SizedBox(height: 10),
-      OutlineBtn(label: 'Split: tunai + QRIS', icon: Icons.call_split, onPressed: () => Navigator.pop(c, 'split')),
-    ],
-  ),
-);
+Future<String?> pickPayMethod(BuildContext context, Session s, num total) async {
+  await s.refreshMe();
+  if (!context.mounted) return null;
+  final qr = s.dynamicEnabled && total >= 1000 && total <= 10000000;
+  return showSheet<String>(
+    context,
+    title: 'Bayar',
+    builder: (c) => Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Amount(total),
+        const SizedBox(height: 16),
+        if (!s.cashEnabled && !qr)
+          Text(
+            s.dynamicEnabled
+                ? 'Nominal QRIS harus antara Rp1.000 dan Rp10.000.000.'
+                : 'Metode pembayaran belum tersedia. Hubungi pemilik outlet.',
+          ),
+        if (qr) PrimaryButton(label: 'Tampilkan QRIS', icon: Icons.qr_code_2, onPressed: () => Navigator.pop(c, 'qris')),
+        if (s.cashEnabled && qr) const SizedBox(height: 10),
+        if (s.cashEnabled) OutlineBtn(label: 'Terima tunai', icon: Icons.payments_outlined, onPressed: () => Navigator.pop(c, 'cash')),
+        if (s.cashEnabled && s.dynamicEnabled && total > 1000) ...[
+          const SizedBox(height: 10),
+          OutlineBtn(label: 'Split: tunai + QRIS', icon: Icons.call_split, onPressed: () => Navigator.pop(c, 'split')),
+        ],
+      ],
+    ),
+  );
+}
 
 /// Tables of the outlet, with their state. Returns the label, or '' for
 /// no table; null when cancelled.
@@ -90,7 +105,10 @@ Future<String?> pickTable(BuildContext context, Session s, {String current = ''}
                       decoration: BoxDecoration(
                         color: t['open_bill'] != null ? context.palette.waitSoft : context.palette.surface,
                         borderRadius: BorderRadius.circular(12),
-                        border: Border.all(color: t['label'] == current ? context.accent : context.palette.line, width: t['label'] == current ? 2 : 1),
+                        border: Border.all(
+                          color: t['label'] == current ? context.accent : context.palette.line,
+                          width: t['label'] == current ? 2 : 1,
+                        ),
                       ),
                       child: Column(
                         mainAxisAlignment: MainAxisAlignment.center,
@@ -110,7 +128,10 @@ Future<String?> pickTable(BuildContext context, Session s, {String current = ''}
         Row(
           children: [
             Expanded(
-              child: TextField(controller: manual, decoration: const InputDecoration(hintText: 'mis. Meja 4 atau Teras 2')),
+              child: TextField(
+                controller: manual,
+                decoration: const InputDecoration(hintText: 'mis. Meja 4 atau Teras 2'),
+              ),
             ),
             const SizedBox(width: 8),
             FilledButton(
